@@ -1036,7 +1036,7 @@ struct UitlegPanel: View {
         ("speedometer", "Internetsnelheid testen", "Meet download, upload en ping."),
         ("slider.horizontal.3", "Volume per app", "Elke app een eigen volume, en het hoofdvolume."),
         ("keyboard", "Toetsenbord schoonmaken", "Zet je toetsen uit tot je op Klaar klikt."),
-        ("trash", "Apps verwijderen", "Sleep een app erin; Steve vindt de restjes en gooit alles in de prullenbak."),
+        ("trash", "Apps verwijderen", "Sleep een app erin; Steve vindt de restjes en gooit alles in de prullenmand."),
         ("textformat", "Opmaak weghalen bij kopiëren", "Gekopieerde tekst plak je zonder opmaak."),
         ("music.note", "Apple Muziek blokkeren", "Opent Muziek vanzelf, dan sluit Steve hem en speelt Spotify."),
         ("power", "Open bij inloggen", "Steve start mee als je inlogt."),
@@ -1721,7 +1721,7 @@ final class Opruimer: ObservableObject {
             message = "Niet alles kon weg: \(fout)"
         } else {
             reset()
-            message = "In de prullenbak. Na legen \(ByteCountFormatter.string(fromByteCount: freed, countStyle: .file)) vrij."
+            message = "In de prullenmand. Na legen \(ByteCountFormatter.string(fromByteCount: freed, countStyle: .file)) vrij."
         }
     }
 
@@ -1765,8 +1765,6 @@ struct OpruimPanel: View {
             if model.apps.isEmpty {
                 VStack(spacing: 10) {
                     Image(systemName: "arrow.down.app").font(.system(size: 36, weight: .light))
-                        .scaleEffect(model.dragging ? 1.25 : 1)
-                        .offset(y: model.dragging ? -6 : 0)
                     Text(model.dragging ? "Laat los" : "Sleep apps hierheen")
                     Button("Apps kiezen") { model.choose() }.buttonStyle(Knop()).opacity(model.dragging ? 0 : 1)
                 }
@@ -1810,7 +1808,7 @@ struct OpruimPanel: View {
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer()
-                    Button("Naar prullenbak") { model.trash() }
+                    Button("Naar prullenmand") { model.trash() }
                         .buttonStyle(Knop(fill: Brand.lime, hover: Brand.limeHover))
                         .disabled(model.scanning || model.total == 0)
                         .fixedSize()
@@ -1824,7 +1822,7 @@ struct OpruimPanel: View {
         .overlay {
             if model.dragging && !model.apps.isEmpty {
                 VStack(spacing: 10) {
-                    Image(systemName: "arrow.down.app").font(.system(size: 44, weight: .light))
+                    Image(systemName: "arrow.down.app").font(.system(size: 36, weight: .light))
                     Text("Laat los om toe te voegen")
                 }
                 .font(Brand.font(13))
@@ -1832,10 +1830,8 @@ struct OpruimPanel: View {
                 .background(RoundedRectangle(cornerRadius: 10).fill(Brand.lime))
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.black.opacity(0.8), style: StrokeStyle(lineWidth: 2, dash: [7, 5])))
                 .padding(8)
-                .transition(.opacity.combined(with: .scale(scale: 0.97)))
             }
         }
-        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: model.dragging)
         .dropDestination(for: URL.self) { urls, _ in
             model.load(urls)
             return !urls.isEmpty
@@ -2353,7 +2349,30 @@ final class Wakker {
         changed()
     }
 
+    nonisolated static let regel = "/etc/sudoers.d/steve-wakker"
+
+    nonisolated static func sudoersRegel(_ user: String) -> String? {
+        guard !user.isEmpty, user.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) }) else { return nil }
+        return "\(user) ALL=(root) NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1"
+    }
+
+    static func installeerRegel() -> Bool {
+        guard let r = sudoersRegel(NSUserName()) else { return false }
+        let sh = "f=$(/usr/bin/mktemp) && /usr/bin/printf '%s\\n' '\(r)' > \"$f\" && /usr/sbin/visudo -cf \"$f\" && /usr/bin/install -o root -g wheel -m 0440 \"$f\" \(regel); s=$?; /bin/rm -f \"$f\"; exit $s"
+        var fout: NSDictionary?
+        NSAppleScript(source: "do shell script \"\(sh.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\""))\" with administrator privileges")?.executeAndReturnError(&fout)
+        return fout == nil && FileManager.default.fileExists(atPath: regel)
+    }
+
     nonisolated static func setLidSleep(disabled: Bool) {
+        if FileManager.default.fileExists(atPath: regel) {
+            let p = Process()
+            p.executableURL = URL(filePath: "/usr/bin/sudo")
+            p.arguments = ["-n", "/usr/bin/pmset", "-a", "disablesleep", disabled ? "1" : "0"]
+            p.standardOutput = FileHandle.nullDevice
+            p.standardError = FileHandle.nullDevice
+            if (try? p.run()) != nil { p.waitUntilExit() }
+        }
         let root = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"))
         defer { IOObjectRelease(root) }
         var lid: io_connect_t = 0
@@ -2539,7 +2558,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         Wakker.setLidSleep(disabled: false)
         signal(SIGTERM, SIG_IGN)
-        sigterm.setEventHandler { MainActor.assumeIsolated { NSApp.terminate(nil) } }
+        sigterm.setEventHandler { MainActor.assumeIsolated {
+            self.defaults.set(self.remote, forKey: "herstelRemote")
+            NSApp.terminate(nil)
+        } }
         sigterm.resume()
         defaults.register(defaults: ["stripFormatting": true, "blockMusic": false])
         statusItem.button?.image = Brand.menuBarIcon()
@@ -2573,6 +2595,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if blockMusic { NSWorkspace.shared.runningApplications.forEach { quitIfMusic($0) } }
         registerColorHotKey()
         volumes.start()
+        if defaults.bool(forKey: "herstelRemote") {
+            defaults.removeObject(forKey: "herstelRemote")
+            zetRemoteAan(stil: true)
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -2734,6 +2760,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             return
         }
+        zetRemoteAan(stil: false)
+    }
+
+    func zetRemoteAan(stil: Bool) {
+        if !stil, !FileManager.default.fileExists(atPath: Wakker.regel) {
+            let alert = NSAlert()
+            alert.messageText = "Wakker blijven met de klep dicht"
+            alert.informativeText = "Op accu laat macOS je Mac toch slapen als je hem dichtklapt. Steve kan dat voorkomen met het systeemcommando pmset. Daarvoor vraagt macOS één keer je wachtwoord; Steve mag daarna alleen dat ene commando draaien."
+            alert.addButton(withTitle: "Instellen")
+            alert.addButton(withTitle: "Niet nu")
+            NSApp.activate(ignoringOtherApps: true)
+            if alert.runModal() == .alertFirstButtonReturn { _ = Wakker.installeerRegel() }
+        }
         vooraf = (nil, tailscaleApp != nil, wakker.on)
         wakker.start()
         remote = wakker.on
@@ -2748,7 +2787,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for url in [NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop"), tailscale].compactMap({ $0 }) {
             NSWorkspace.shared.openApplication(at: url, configuration: config)
         }
-        if let b = Wakker.battery(), b.onBattery {
+        if !stil, let b = Wakker.battery(), b.onBattery {
             let alert = NSAlert()
             alert.messageText = "Je Mac draait op accu (\(b.percent)%)"
             alert.informativeText = "Wakker houden stopt bij 10%. Daarna slaapt je Mac en stopt je sessie."
@@ -2902,6 +2941,8 @@ if CommandLine.arguments.contains("--selftest") {
     let found = Claude.parse(ps)
     precondition(found[1].sessie == "a" && found[0].sessie == nil, "resume id")
     precondition(Claude.titel("\"aiTitle\":\"Oud\"\n\"customTitle\":\"Nieuw\"\n\"aiTitle\":\"Later\"\n") == "Nieuw" && Claude.titel("") == nil, "titel")
+    precondition(Wakker.sudoersRegel("remy") == "remy ALL=(root) NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1"
+                 && Wakker.sudoersRegel("x'; rm") == nil && Wakker.sudoersRegel("") == nil, "sudoers regel")
     precondition(Update.nieuwer("1.10", dan: "1.9") && Update.nieuwer("1.1", dan: "1") && !Update.nieuwer("1.0", dan: "1") && !Update.nieuwer("1.2", dan: "1.3"), "versie")
     precondition(Update.parse(Data(#"{"tag_name":"v1.2","html_url":"https://github.com/x/steve/releases/tag/v1.2"}"#.utf8))?.versie == "1.2", "update parse")
     precondition(Update.parse(Data(#"{"tag_name":"v1.2","html_url":"file:///Applications/Calculator.app"}"#.utf8)) == nil
