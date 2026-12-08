@@ -10,7 +10,7 @@ import ServiceManagement
 import IOKit.ps
 import IOKit.pwr_mgt
 
-func steveIcon(_ s: CGFloat, awake: Bool) {
+func steveIcon(_ s: CGFloat, awake: Bool, remote: Bool = false) {
     typealias Blob = (x: CGFloat, y: CGFloat, r: CGFloat)
     let u = s / 100
     func fill(_ p: NSBezierPath) {
@@ -46,14 +46,27 @@ func steveIcon(_ s: CGFloat, awake: Bool) {
         p.close()
         fill(p)
     }
-    let blobs: [Blob] = [(25.5, 50.5, 17), (74.5, 50.5, 17), (75, 82, 8.5), (51, 87.5, 10), (27, 82.5, 8.5),
-                         (27, 18.5, 9.5), (50, 10.5, 8), (73, 19, 9.5)]
-    for (i, b) in blobs.enumerated() {
+    let f: CGFloat = remote ? 0.8 : 1
+    let blobs = ([(25.5, 50.5, 17), (74.5, 50.5, 17), (75, 82, 8.5), (51, 87.5, 10), (27, 82.5, 8.5),
+                  (27, 18.5, 9.5), (50, 10.5, 8), (73, 19, 9.5)] as [Blob]).map { (x: 50 + ($0.x - 50) * f, y: $0.y * f - (1 - f) * 25, r: $0.r * f) }
+    for (i, b) in blobs.enumerated() where !remote || !(2...4).contains(i) {
         let p = NSBezierPath(ovalIn: oval(b, b.r))
-        if i < 2 && !awake { p.appendOval(in: oval(b, 9.5)); p.windingRule = .evenOdd }
+        if i < 2 && !awake && !remote { p.appendOval(in: oval(b, 9.5)); p.windingRule = .evenOdd }
         fill(p)
     }
-    for (a, b, n) in [(0, 1, 4.5), (3, 4, 3.5), (5, 6, 3.5), (6, 7, 3.5)] { neck(blobs[a], blobs[b], n) }
+    for (a, b, n) in [(0, 1, 4.5), (3, 4, 3.5), (5, 6, 3.5), (6, 7, 3.5)] where !remote || a != 3 { neck(blobs[a], blobs[b], n * f) }
+    if remote {
+        let haar: [[CGFloat]] = [[12, 52, 6, 56, 1, 63], [13, 66, 13, 66, 3, 87], [21, 67, 21, 67, 22, 100], [37, 62, 37, 62, 47, 107],
+                                 [60, 62, 60, 62, 72, 102], [80, 66, 80, 66, 98, 88], [88, 66, 88, 66, 99, 63], [94, 56, 88, 52, 80, 54],
+                                 [66, 59, 34, 59, 20, 54]]
+        let p = NSBezierPath()
+        p.move(to: NSPoint(x: 20, y: 54))
+        for c in haar {
+            p.curve(to: NSPoint(x: c[4], y: c[5]), controlPoint1: NSPoint(x: c[0], y: c[1]), controlPoint2: NSPoint(x: c[2], y: c[3]))
+        }
+        p.close()
+        fill(p)
+    }
 }
 
 
@@ -61,13 +74,43 @@ enum Brand {
     static func hex(_ v: UInt32) -> Color {
         Color(.sRGB, red: Double(v >> 16 & 0xFF) / 255, green: Double(v >> 8 & 0xFF) / 255, blue: Double(v & 0xFF) / 255)
     }
-    static let vlak = hex(0xF5F5F5)
-    static let knopZacht = hex(0xDFDFDF)
-    static let knopHover = hex(0xCCCCCC)
-    static let knopPressed = hex(0xB8B8B8)
+    static func ns(_ v: UInt32, _ a: CGFloat = 1) -> NSColor {
+        NSColor(srgbRed: CGFloat(v >> 16 & 0xFF) / 255, green: CGFloat(v >> 8 & 0xFF) / 255, blue: CGFloat(v & 0xFF) / 255, alpha: a)
+    }
+    static let palet: [String: (licht: NSColor, donker: NSColor)] = [
+        "vlak": (ns(0xF5F5F5), ns(0x000000)),
+        "kaart": (ns(0xFFFFFF), ns(0x2B2B2B)),
+        "tekst": (ns(0x000000), ns(0xFFFFFF)),
+        "tekstZacht": (ns(0x000000, 0.65), ns(0xFFFFFF, 0.65)),
+        "knopZacht": (ns(0xDFDFDF), ns(0x4D4D4D)),
+        "knopHover": (ns(0xCCCCCC), ns(0x666666)),
+        "knopPressed": (ns(0xB8B8B8), ns(0x737373)),
+        "aan": (ns(0x000000), ns(0xF1F170)),
+        "rand": (ns(0x000000, 0), ns(0xFFFFFF, 0.17)),
+        "goed": (ns(0x2E6B2A), ns(0xF1F170)),
+        "goedVlak": (ns(0xDDF0DA), ns(0x4A4B22)),
+        "fout": (ns(0x9B2C2C), ns(0xFFBDB6)),
+        "foutVlak": (ns(0xF7DEDE), ns(0x5C2D27)),
+    ]
+    static func duo(_ naam: String) -> Color {
+        let (licht, donker) = palet[naam]!
+        return Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? donker : licht })
+    }
+    static let vlak = duo("vlak")
+    static let kaart = duo("kaart")
+    static let tekst = duo("tekst")
+    static let tekstZacht = duo("tekstZacht")
+    static let knopZacht = duo("knopZacht")
+    static let knopHover = duo("knopHover")
+    static let knopPressed = duo("knopPressed")
+    static let aan = duo("aan")
+    static let rand = duo("rand")
+    static let goed = duo("goed")
+    static let goedVlak = duo("goedVlak")
+    static let fout = duo("fout")
+    static let foutVlak = duo("foutVlak")
     static let lime = hex(0xF1F170)
     static let limeHover = hex(0xE4E45F)
-    static let tekstZacht = Color.black.opacity(0.65)
 
     static let suisse: String? = {
         guard let url = Bundle.main.url(forResource: "SuisseIntl-Regular", withExtension: "woff2"),
@@ -84,13 +127,13 @@ enum Brand {
         suisse.flatMap { NSFont(name: $0, size: size) } ?? .systemFont(ofSize: size)
     }
 
-    static func menuBarIcon(awake: Bool = false) -> NSImage {
+    static func menuBarIcon(awake: Bool = false, remote: Bool = false) -> NSImage {
         let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
             NSColor.black.set()
             let t = NSAffineTransform()
             t.translateX(by: 1, yBy: 1)
             t.concat()
-            steveIcon(16, awake: awake)
+            steveIcon(16, awake: awake, remote: remote)
             return true
         }
         image.isTemplate = true
@@ -112,7 +155,7 @@ struct Greep<Content: View>: View {
             .overlay(alignment: .top) {
                 ZStack {
                     SleepVlak()
-                    Capsule().fill(.black.opacity(0.18)).frame(width: 36, height: 5)
+                    Capsule().fill(Brand.tekst.opacity(0.18)).frame(width: 36, height: 5)
                         .opacity(hovering.on ? 1 : 0)
                         .allowsHitTesting(false)
                 }
@@ -120,6 +163,12 @@ struct Greep<Content: View>: View {
             }
             .onHover { on in withAnimation(.easeOut(duration: 0.2)) { hovering.on = on } }
     }
+}
+
+struct OpLime: ViewModifier {
+    let on: Bool
+    @Environment(\.colorScheme) var scheme
+    func body(content: Content) -> some View { content.environment(\.colorScheme, on ? .light : scheme) }
 }
 
 struct Knop: ButtonStyle {
@@ -138,13 +187,14 @@ struct Knop: ButtonStyle {
         var body: some View {
             c.label
                 .font(Brand.font(13))
-                .foregroundStyle(.black)
+                .foregroundStyle(Brand.tekst)
                 .padding(.horizontal, style.round ? 0 : 14)
                 .frame(width: style.round ? 30 : nil, height: 30)
                 .background(Capsule().fill(c.isPressed ? Brand.knopPressed : hovering.on && enabled ? style.hover : style.fill))
                 .contentShape(Capsule())
                 .opacity(enabled ? 1 : 0.5)
                 .onHover { hovering.on = $0 }
+                .modifier(OpLime(on: style.fill == Brand.lime))
         }
     }
 }
@@ -154,9 +204,9 @@ struct Segment: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(Brand.font(13))
-            .foregroundStyle(.black)
+            .foregroundStyle(Brand.tekst)
             .frame(maxWidth: .infinity, minHeight: 26)
-            .background(Capsule().fill(on ? Color.white : configuration.isPressed ? Brand.knopPressed : .clear))
+            .background(Capsule().fill(on ? Brand.kaart : configuration.isPressed ? Brand.knopPressed : .clear))
             .contentShape(Capsule())
             .accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -208,7 +258,7 @@ struct SleepVlak: NSViewRepresentable {
 
 extension View {
     func surface() -> some View {
-        padding(12).background(RoundedRectangle(cornerRadius: 10).fill(.white))
+        padding(12).background(RoundedRectangle(cornerRadius: 10).fill(Brand.kaart))
     }
 }
 
@@ -476,7 +526,7 @@ struct KleurSlider: View {
                 }
                 .frame(height: 14)
                 .clipShape(RoundedRectangle(cornerRadius: 5))
-                .overlay(RoundedRectangle(cornerRadius: 5).stroke(.black.opacity(0.1)))
+                .overlay(RoundedRectangle(cornerRadius: 5).stroke(Brand.tekst.opacity(0.1)))
                 RoundedRectangle(cornerRadius: 3)
                     .fill(.white)
                     .frame(width: 8, height: 22)
@@ -501,7 +551,7 @@ struct Swatch: View {
             Color(nsColor: color)
         }
         .clipShape(RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(.black.opacity(0.1)))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Brand.tekst.opacity(0.1)))
         .frame(width: size, height: size)
     }
 }
@@ -593,7 +643,7 @@ struct Tile: View {
         .frame(maxWidth: .infinity, minHeight: 92, alignment: .leading)
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(
-            model.copied == hex ? Brand.lime : selected ? ink : .black.opacity(0.1),
+            model.copied == hex ? Brand.lime : selected ? ink : Brand.tekst.opacity(0.1),
             lineWidth: model.copied == hex ? 4 : selected ? 3 : 1))
     }
 }
@@ -607,10 +657,10 @@ struct ColorPanel: View {
         Text(t)
             .font(Brand.font(11))
             .strikethrough(!ok)
-            .foregroundStyle(ok ? Brand.hex(0x2E6B2A) : Brand.hex(0x9B2C2C))
+            .foregroundStyle(ok ? Brand.goed : Brand.fout)
             .padding(.horizontal, 7)
             .padding(.vertical, 3)
-            .background(Capsule().fill(ok ? Brand.hex(0xDDF0DA) : Brand.hex(0xF7DEDE)))
+            .background(Capsule().fill(ok ? Brand.goedVlak : Brand.foutVlak))
     }
 
     func level(_ name: String, _ aa: Bool, _ aaa: Bool) -> some View {
@@ -704,7 +754,7 @@ struct ColorPanel: View {
             }
         }
         .font(Brand.font(13))
-        .foregroundStyle(.black)
+        .foregroundStyle(Brand.tekst)
         .padding(16)
         .frame(width: 380)
     }
@@ -956,7 +1006,7 @@ extension View {
                 let (offset, content, visible) = (scroll.g[0], scroll.g[1], scroll.g[2])
                 let h = max(visible * visible / content, 24), room = visible - h - 12
                 if content > visible {
-                    Capsule().fill(.black.opacity(0.18)).frame(width: 4, height: h)
+                    Capsule().fill(Brand.tekst.opacity(0.18)).frame(width: 4, height: h)
                         .offset(x: -4, y: 6 + room * min(max(offset / (content - visible), 0), 1))
                 }
             }
@@ -978,7 +1028,7 @@ struct Lijst<Content: View>: View {
         }
         .dunneBalk(scroll)
         .frame(height: min(max(hoogte.h, 60), top))
-        .background(RoundedRectangle(cornerRadius: 10).fill(.white))
+        .background(RoundedRectangle(cornerRadius: 10).fill(Brand.kaart))
         .clipShape(RoundedRectangle(cornerRadius: 10))
     }
 }
@@ -987,7 +1037,24 @@ struct Lijst<Content: View>: View {
 final class Instellingen: ObservableObject {
     nonisolated static let dev: Set<String> = ["Op afstand werken", "Devservers", "Git overzicht", "Claude sessies"]
     @Published var uit: Set<String>
+    @Published var weergave = UserDefaults.standard.string(forKey: "weergave") ?? "Systeem" {
+        didSet {
+            UserDefaults.standard.set(weergave, forKey: "weergave")
+            NSApp.appearance = Self.appearance(weergave)
+        }
+    }
+    @Published var opInloggen = SMAppService.mainApp.status == .enabled
     init(uit: Set<String>) { self.uit = uit }
+    func zetInloggen(_ on: Bool) {
+        let s = SMAppService.mainApp
+        do { try on ? s.register() : s.unregister() } catch { NSSound.beep() }
+        opInloggen = s.status == .enabled
+    }
+    nonisolated static let weergaven = ["Systeem", "Licht", "Donker"]
+    static func appearance(_ w: String) -> NSAppearance? {
+        w == "Licht" ? NSAppearance(named: .aqua) : w == "Donker" ? NSAppearance(named: .darkAqua) : nil
+    }
+    nonisolated static func allesAan(_ uit: Set<String>, _ namen: [String]) -> Bool { uit.isDisjoint(with: namen) }
 }
 
 struct InstellingenPanel: View {
@@ -995,21 +1062,43 @@ struct InstellingenPanel: View {
     let zet: (String, Bool) -> Void
     let close: () -> Void
 
+    func rij(_ icon: String, _ naam: Text, _ aan: Binding<Bool>) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).font(.system(size: 16)).frame(width: 24, height: 20)
+            naam
+            Spacer()
+            Toggle("", isOn: aan).toggleStyle(.switch).tint(Brand.aan).labelsHidden().controlSize(.small)
+        }
+    }
+
     var body: some View {
+        let namen = UitlegPanel.items.map(\.1).filter { $0 != "Open bij inloggen" }
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 SluitKnop(close: close)
                 Text("Instellingen")
             }
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(UitlegPanel.items.filter { $0.1 != "Open bij inloggen" }, id: \.1) { icon, name, _ in
-                    HStack(spacing: 12) {
-                        Image(systemName: icon).font(.system(size: 16)).frame(width: 24, height: 20)
-                        UitlegPanel.naam(name)
-                        Spacer()
-                        Toggle("", isOn: Binding(get: { !model.uit.contains(name) }, set: { zet(name, $0) }))
-                            .toggleStyle(.switch).tint(.black).labelsHidden().controlSize(.small)
+            HStack(spacing: 12) {
+                Image(systemName: "circle.lefthalf.filled").font(.system(size: 16)).frame(width: 24, height: 20)
+                Text("Weergave").lineLimit(1).fixedSize()
+                HStack(spacing: 0) {
+                    ForEach(Instellingen.weergaven, id: \.self) { w in
+                        Button(w) { model.weergave = w }.buttonStyle(Segment(on: model.weergave == w))
                     }
+                }
+                .padding(2)
+                .background(Capsule().fill(Brand.knopZacht))
+                .frame(maxWidth: .infinity)
+            }
+            .surface()
+            rij("power", Text("Open bij inloggen"), Binding(get: { model.opInloggen }, set: { model.zetInloggen($0) }))
+                .surface()
+            VStack(alignment: .leading, spacing: 10) {
+                rij("switch.2", Text("Alles"), Binding(get: { Instellingen.allesAan(model.uit, namen) },
+                                                      set: { on in (on ? namen : namen.reversed()).forEach { zet($0, on) } }))
+                Rectangle().fill(Brand.tekst.opacity(0.1)).frame(height: 1)
+                ForEach(UitlegPanel.items.filter { namen.contains($0.1) }, id: \.1) { icon, name, _ in
+                    rij(icon, UitlegPanel.naam(name), Binding(get: { !model.uit.contains(name) }, set: { zet(name, $0) }))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1017,7 +1106,7 @@ struct InstellingenPanel: View {
             Text("Wat uit staat verdwijnt uit het menu en doet niets meer.").foregroundStyle(Brand.tekstZacht)
         }
         .font(Brand.font(13))
-        .foregroundStyle(.black)
+        .foregroundStyle(Brand.tekst)
         .padding(16)
         .frame(width: 380)
     }
@@ -1031,8 +1120,7 @@ struct UitlegPanel: View {
         ("server.rack", "Devservers", "Welke lokale servers draaien, met openen en stoppen."),
         ("arrow.triangle.branch", "Git overzicht", "Projecten met wijzigingen die nog niet gecommit of gepusht zijn, of die achterlopen op GitHub, met een knop om bij te werken en een knop naar VS Code."),
         ("terminal", "Claude sessies", "Welke Claude Code-sessies er draaien, met hun titel, in welk project en hoe lang al, met een stopknop."),
-        ("eyedropper", "Kleur kiezen ⌃⌘C", "Pak een kleur van je scherm, hij staat meteen op je klembord."),
-        ("paintpalette", "Kleurenvenster", "Kleurwaarden, contrast en je laatste kleuren."),
+        ("eyedropper", "Kleur kiezen ⌃⌘C", "Pak een kleur van je scherm, hij staat meteen op je klembord. In het Kleurenvenster zie je kleurwaarden, contrast en je laatste kleuren."),
         ("speedometer", "Internetsnelheid testen", "Meet download, upload en ping."),
         ("slider.horizontal.3", "Volume per app", "Elke app een eigen volume, en het hoofdvolume."),
         ("keyboard", "Toetsenbord schoonmaken", "Zet je toetsen uit tot je op Klaar klikt."),
@@ -1068,7 +1156,7 @@ struct UitlegPanel: View {
             }
         }
         .font(Brand.font(13))
-        .foregroundStyle(.black)
+        .foregroundStyle(Brand.tekst)
         .padding(16)
         .frame(width: 380)
     }
@@ -1312,7 +1400,7 @@ struct GitPanel: View {
             }
         }
         .font(Brand.font(13))
-        .foregroundStyle(.black)
+        .foregroundStyle(Brand.tekst)
         .padding(16)
         .frame(width: 380)
     }
@@ -1467,7 +1555,7 @@ struct ClaudePanel: View {
             }
         }
         .font(Brand.font(13))
-        .foregroundStyle(.black)
+        .foregroundStyle(Brand.tekst)
         .padding(16)
         .frame(width: 380)
     }
@@ -1511,7 +1599,7 @@ struct DevPanel: View {
             }
         }
         .font(Brand.font(13))
-        .foregroundStyle(.black)
+        .foregroundStyle(Brand.tekst)
         .padding(16)
         .frame(width: 380)
     }
@@ -1581,7 +1669,7 @@ struct SpeedPanel: View {
             }
         }
         .font(Brand.font(13))
-        .foregroundStyle(.black)
+        .foregroundStyle(Brand.tekst)
         .padding(16)
         .frame(width: 380)
     }
@@ -1770,9 +1858,10 @@ struct OpruimPanel: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: 130)
                 .padding(12)
-                .background(RoundedRectangle(cornerRadius: 10).fill(model.dragging ? Brand.lime : .white))
+                .background(RoundedRectangle(cornerRadius: 10).fill(model.dragging ? Brand.lime : Brand.kaart))
                 .overlay(RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(.black.opacity(model.dragging ? 0.8 : 0.15), style: StrokeStyle(lineWidth: 2, dash: [7, 5])))
+                    .strokeBorder(Brand.tekst.opacity(model.dragging ? 0.8 : 0.15), style: StrokeStyle(lineWidth: 2, dash: [7, 5])))
+                .modifier(OpLime(on: model.dragging))
                 if let m = model.message { Text(m).foregroundStyle(Brand.tekstZacht).lineLimit(1).truncationMode(.tail) }
             } else {
                 Lijst {
@@ -1797,7 +1886,7 @@ struct OpruimPanel: View {
                                     }
                                 }
                                 .toggleStyle(.checkbox)
-                                .tint(.black)
+                                .tint(Brand.aan)
                             }
                         }
                     }
@@ -1816,7 +1905,7 @@ struct OpruimPanel: View {
             }
         }
         .font(Brand.font(13))
-        .foregroundStyle(.black)
+        .foregroundStyle(Brand.tekst)
         .padding(16)
         .frame(width: 380)
         .overlay {
@@ -1828,7 +1917,8 @@ struct OpruimPanel: View {
                 .font(Brand.font(13))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(RoundedRectangle(cornerRadius: 10).fill(Brand.lime))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.black.opacity(0.8), style: StrokeStyle(lineWidth: 2, dash: [7, 5])))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Brand.tekst.opacity(0.8), style: StrokeStyle(lineWidth: 2, dash: [7, 5])))
+                .modifier(OpLime(on: true))
                 .padding(8)
             }
         }
@@ -2266,7 +2356,7 @@ struct VolumePanel: View {
                     Image(systemName: "speaker.wave.3.fill").font(.system(size: 18)).frame(width: 28, height: 28)
                     Text("Hoofdvolume").lineLimit(1).frame(width: 96, alignment: .leading)
                     Slider(value: Binding(get: { m }, set: { model.setMaster($0) }), in: 0...100)
-                        .tint(.black)
+                        .tint(Brand.aan)
                         .opacity(model.masterMuted ? 0.4 : 1)
                     Text(model.masterMuted ? "Uit" : "\(Int(m.rounded()))%").monospacedDigit()
                         .foregroundStyle(Brand.tekstZacht)
@@ -2295,7 +2385,7 @@ struct VolumePanel: View {
                             Image(nsImage: a.icon).resizable().frame(width: 28, height: 28)
                             Text(a.name).lineLimit(1).frame(width: 96, alignment: .leading).help(a.name)
                             Slider(value: Binding(get: { model.percent(a.id) }, set: { model.set(a.id, $0) }), in: 0...100)
-                                .tint(.black)
+                                .tint(Brand.aan)
                                 .opacity(muted ? 0.4 : 1)
                             Text(muted ? "Uit" : "\(Int(model.percent(a.id)))%").monospacedDigit()
                                 .foregroundStyle(Brand.tekstZacht)
@@ -2312,7 +2402,7 @@ struct VolumePanel: View {
             }
         }
         .font(Brand.font(13))
-        .foregroundStyle(.black)
+        .foregroundStyle(Brand.tekst)
         .padding(16)
         .frame(width: 380)
     }
@@ -2459,10 +2549,10 @@ struct SchoonmaakPanel: View {
             }
             .frame(maxWidth: .infinity, minHeight: 130)
             .padding(12)
-            .background(RoundedRectangle(cornerRadius: 10).fill(.white))
+            .background(RoundedRectangle(cornerRadius: 10).fill(Brand.kaart))
         }
         .font(Brand.font(13))
-        .foregroundStyle(.black)
+        .foregroundStyle(Brand.tekst)
         .padding(16)
         .padding(.top, 6)
         .frame(width: 380)
@@ -2528,10 +2618,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let host = NSHostingController(rootView: Group { if draggable { Greep(content: inner) } else { inner } }
             .background(SleepVlak())
             .background(Brand.vlak)
-            .clipShape(RoundedRectangle(cornerRadius: 20)))
+            .clipShape(RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Brand.rand).allowsHitTesting(false)))
         host.sizingOptions = [.preferredContentSize]
         p.contentViewController = host
-        p.appearance = NSAppearance(named: .aqua)
         p.backgroundColor = .clear
         p.isOpaque = false
         p.hasShadow = true
@@ -2556,6 +2646,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let sigterm = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.appearance = Instellingen.appearance(instellingen.weergave)
         Wakker.setLidSleep(disabled: false)
         signal(SIGTERM, SIG_IGN)
         sigterm.setEventHandler { MainActor.assumeIsolated {
@@ -2567,7 +2658,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.button?.image = Brand.menuBarIcon()
         wakker.changed = { [weak self] in
             guard let self else { return }
-            self.statusItem.button?.image = Brand.menuBarIcon(awake: self.wakker.on)
+            self.icoon()
             if !self.wakker.on { self.remote = false }
         }
         statusItem.menu = menu
@@ -2698,7 +2789,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateStrip()
     }
 
-    @objc func showInstellingen() { show(instellingenPanel) }
+    @objc func showInstellingen() {
+        instellingen.opInloggen = SMAppService.mainApp.status == .enabled
+        show(instellingenPanel)
+    }
 
     var update: (versie: String, url: URL)?
 
@@ -2734,7 +2828,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc func toggleAwake() { wakker.toggle() }
 
-    var remote = false
+    var remote = false { didSet { if remote != oldValue { icoon() } } }
+    func icoon() { statusItem.button?.image = Brand.menuBarIcon(awake: wakker.on, remote: remote) }
     private var vooraf: (servers: Set<Int32>?, tailscale: Bool, wakker: Bool) = (nil, true, true)
     let tailscaleIDs = ["io.tailscale.ipn.macsys", "io.tailscale.ipn.macos"]
     var tailscaleApp: NSRunningApplication? {
@@ -2834,11 +2929,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateStrip()
     }
 
-    @objc func toggleLogin() {
-        let s = SMAppService.mainApp
-        do { try s.status == .enabled ? s.unregister() : s.register() } catch { NSSound.beep() }
-    }
-
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         func add(_ title: String, _ action: Selector?, on: Bool? = nil, key: String = "", mods: NSEvent.ModifierFlags = .command,
@@ -2864,7 +2954,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add("Claude sessies", #selector(showClaude))
         sep()
         add("Kleur kiezen", #selector(pickColor), key: "c", mods: [.control, .command], als: "Kleur kiezen ⌃⌘C")
-        add("Kleurenvenster", #selector(showColors))
+        add("Kleurenvenster", #selector(showColors), als: "Kleur kiezen ⌃⌘C")
         sep()
         add(speed.running ? "Internetsnelheid testen…" : "Internetsnelheid testen", #selector(testSpeed), als: "Internetsnelheid testen")
         add("Internetsnelheid", #selector(showSpeed), als: "Internetsnelheid testen")
@@ -2875,7 +2965,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         sep()
         add("Opmaak weghalen bij kopiëren", #selector(toggle(_:)), on: stripOn, object: "stripFormatting")
         add("Apple Muziek blokkeren", #selector(toggle(_:)), on: blockMusic, object: "blockMusic")
-        add("Open bij inloggen", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
         sep()
         add("Instellingen", #selector(showInstellingen), key: ",")
         add("Uitleg", #selector(showUitleg))
@@ -3109,6 +3198,21 @@ if CommandLine.arguments.contains("--selftest") {
     precondition(mix([1, 0, 1, 0], inChannels: 2, outChannels: 1, gain: (1, 1)) == [0.5, 0.5], "mono output gets both sides")
     precondition(mix([1, -1, 0.5, 0.5], inChannels: 2, outChannels: 2, gain: (1, 1), split: true) == [1, -1, 0.5, 0.5], "non-interleaved tap")
     precondition(mix([1, -1, 0.5, 0.5], inChannels: 2, outChannels: 2, gain: (0, 0)) == [0, 0, 0, 0], "muted is silent")
+    for donker in [false, true] {
+        func kleur(_ n: String) -> NSColor { donker ? Brand.palet[n]!.donker : Brand.palet[n]!.licht }
+        for (voor, achter) in [("tekst", "vlak"), ("tekst", "kaart"), ("tekstZacht", "vlak"), ("tekstZacht", "kaart"), ("tekst", "knopZacht"),
+                               ("tekst", "knopHover"), ("tekst", "knopPressed"), ("goed", "goedVlak"), ("fout", "foutVlak")] {
+            let c = Kleur.contrast(kleur(voor), kleur(achter))
+            precondition(c >= 4.5, "\(voor) on \(achter) passes AA in \(donker ? "dark" : "light"), got \(c)")
+        }
+        precondition(Kleur.contrast(kleur("aan"), kleur("kaart")) >= 3 && Kleur.contrast(kleur("aan"), kleur("vlak")) >= 3, "on-state stands out from its background")
+    }
+    for l in ["#F1F170", "#E4E45F"] { precondition(Kleur.contrast(.black, Kleur.color(hex: l)!) >= 4.5, "black text on lime") }
+    precondition(Brand.lime == Brand.hex(0xF1F170) && Brand.knopZacht != Brand.lime, "only lime buttons stay light in dark mode")
+    precondition(Instellingen.allesAan([], ["a", "b"]) && !Instellingen.allesAan(["b"], ["a", "b"]) && Instellingen.allesAan(["x"], ["a", "b"]),
+                 "Alles is on only when no listed feature is off")
+    let iconen = [Brand.menuBarIcon(), Brand.menuBarIcon(awake: true), Brand.menuBarIcon(awake: true, remote: true)]
+    precondition(iconen.allSatisfy(\.isTemplate) && Set(iconen.compactMap(\.tiffRepresentation)).count == 3, "three different template icons")
     print("selftest ok")
     exit(0)
 }
