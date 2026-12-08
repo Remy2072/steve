@@ -5,19 +5,20 @@ VERSIE=1.1
 APP=build.noindex/Steve.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-swiftc -O main.swift -o "$APP/Contents/MacOS/Steve"
+swiftc -O -target arm64-apple-macos15.0 main.swift -o "$APP/Contents/MacOS/Steve"
 cp colornames.csv colornames-LICENSE "$APP/Contents/Resources/"
 FONT=$(ls ~/Documents/Projecten/Servers/mijn-omelette/static/fonts/SuisseIntl-Regular.woff2 \
   ~/Documents/Projecten/Hugo/omelette-du-fromage/static/fonts/SuisseIntl-Regular.woff2 2>/dev/null | head -1 || true)
-if [[ -n "$FONT" ]]; then
+if [[ "${1:-}" == "--zip" ]]; then
+  echo "Zip-build: zonder Suisse Intl, Steve gebruikt het systeemlettertype"
+elif [[ -n "$FONT" ]]; then
   cp "$FONT" "$APP/Contents/Resources/"
 else
   echo "Let op: Suisse Intl niet gevonden, Steve gebruikt het systeemlettertype"
 fi
 if [[ ! -f AppIcon.icns ]]; then
   TMP=$(mktemp -d)
-  swiftc icon.swift -o "$TMP/makeicon"
-  "$TMP/makeicon" "$TMP/AppIcon.icns"
+  "$APP/Contents/MacOS/Steve" --icon "$TMP/AppIcon.iconset"
   iconutil -c icns "$TMP/AppIcon.iconset" -o AppIcon.icns
   rm -rf "$TMP"
 fi
@@ -35,12 +36,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSIE</string>
-  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>LSMinimumSystemVersion</key><string>15.0</string>
   <key>LSUIElement</key><true/>
-  <key>CFBundleURLTypes</key><array><dict>
-    <key>CFBundleURLName</key><string>nl.rmd.gereedschap</string>
-    <key>CFBundleURLSchemes</key><array><string>steve</string></array>
-  </dict></array>
   <key>NSAppleEventsUsageDescription</key><string>Steve laat Spotify afspelen als de Muziek-app opent, en vraagt Finder om apps waarvoor je wachtwoord nodig is naar de prullenbak te zetten.</string>
   <key>NSAudioCaptureUsageDescription</key><string>Steve regelt het volume per app. Daarvoor leidt Steve het geluid van die apps om en speelt het zachter of gedempt af.</string>
   <key>NSLocationUsageDescription</key><string>Steve gebruikt dit alleen om de naam van je wifinetwerk bij een snelheidstest te tonen.</string>
@@ -58,6 +55,8 @@ if [[ "${1:-}" == "--zip" ]]; then
 fi
 if [[ "${1:-}" == "--install" ]]; then
   pkill -x Steve || true
+  for i in {1..50}; do pgrep -x Steve >/dev/null || break; sleep 0.1; done
+  rm -rf /Applications/Steve.app
   ditto "$APP" /Applications/Steve.app
   open /Applications/Steve.app
   echo "Geinstalleerd: /Applications/Steve.app"
