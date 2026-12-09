@@ -9,9 +9,7 @@ swiftc -O -target arm64-apple-macos15.0 main.swift -o "$APP/Contents/MacOS/Steve
 cp colornames.csv colornames-LICENSE "$APP/Contents/Resources/"
 FONT=$(ls ~/Documents/Projecten/Servers/mijn-omelette/static/fonts/SuisseIntl-Regular.woff2 \
   ~/Documents/Projecten/Hugo/omelette-du-fromage/static/fonts/SuisseIntl-Regular.woff2 2>/dev/null | head -1 || true)
-if [[ "${1:-}" == "--zip" ]]; then
-  echo "Zip-build: zonder Suisse Intl, Steve gebruikt het systeemlettertype"
-elif [[ -n "$FONT" ]]; then
+if [[ -n "$FONT" ]]; then
   cp "$FONT" "$APP/Contents/Resources/"
 else
   echo "Let op: Suisse Intl niet gevonden, Steve gebruikt het systeemlettertype"
@@ -49,9 +47,13 @@ SIGN=-
 security find-identity -p codesigning 2>/dev/null | grep -q '"RMD Lokaal"' && SIGN="RMD Lokaal"
 codesign --force --sign "$SIGN" "$APP"
 echo "Gebouwd: $PWD/$APP"
-if [[ "${1:-}" == "--zip" ]]; then
-  ditto -c -k --keepParent "$APP" "build.noindex/Steve-$VERSIE.zip"
-  echo "Zip: $PWD/build.noindex/Steve-$VERSIE.zip (zet die bij een release v$VERSIE op github.com/Remy2072/steve)"
+if [[ "${1:-}" == "--dmg" ]]; then
+  DMG=$(mktemp -d)
+  ditto "$APP" "$DMG/Steve.app"
+  ln -s /Applications "$DMG/Applications"
+  hdiutil create -quiet -volname Steve -srcfolder "$DMG" -ov -format UDZO "build.noindex/Steve-$VERSIE.dmg"
+  rm -rf "$DMG"
+  echo "Dmg: $PWD/build.noindex/Steve-$VERSIE.dmg (zet die bij een release v$VERSIE op github.com/Remy2072/steve)"
 fi
 if [[ "${1:-}" == "--install" ]]; then
   pkill -x Steve || true
