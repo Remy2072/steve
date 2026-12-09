@@ -13,7 +13,7 @@ import IOKit.pwr_mgt
 func steveIcon(_ s: CGFloat, awake: Bool, remote: Bool = false) {
     typealias Blob = (x: CGFloat, y: CGFloat, r: CGFloat)
     let u = s / 100
-    func fill(_ p: NSBezierPath) {
+    func vorm(_ p: NSBezierPath) -> NSBezierPath {
         var q = [NSPoint](repeating: .zero, count: 3)
         for i in 0..<p.elementCount {
             let e = p.element(at: i, associatedPoints: &q)
@@ -24,8 +24,9 @@ func steveIcon(_ s: CGFloat, awake: Bool, remote: Bool = false) {
             }
             p.setAssociatedPoints(&q, at: i)
         }
-        p.fill()
+        return p
     }
+    func fill(_ p: NSBezierPath) { vorm(p).fill() }
     func oval(_ b: Blob, _ r: CGFloat) -> NSRect { NSRect(x: b.x - r, y: b.y - r, width: r * 2, height: r * 2) }
     func neck(_ a: Blob, _ b: Blob, _ n: CGFloat) {
         let dx = b.x - a.x, dy = b.y - a.y, d = hypot(dx, dy), m = (a.r + b.r) / 2
@@ -46,26 +47,18 @@ func steveIcon(_ s: CGFloat, awake: Bool, remote: Bool = false) {
         p.close()
         fill(p)
     }
-    let f: CGFloat = remote ? 0.8 : 1
-    let blobs = ([(25.5, 50.5, 17), (74.5, 50.5, 17), (75, 82, 8.5), (51, 87.5, 10), (27, 82.5, 8.5),
-                  (27, 18.5, 9.5), (50, 10.5, 8), (73, 19, 9.5)] as [Blob]).map { (x: 50 + ($0.x - 50) * f, y: $0.y * f - (1 - f) * 25, r: $0.r * f) }
+    let blobs: [Blob] = [(25.5, 50.5, 17), (74.5, 50.5, 17), (75, 82, 8.5), (51, 87.5, 10), (27, 82.5, 8.5),
+                         (27, 18.5, 9.5), (50, 10.5, 8), (73, 19, 9.5)]
     for (i, b) in blobs.enumerated() where !remote || !(2...4).contains(i) {
         let p = NSBezierPath(ovalIn: oval(b, b.r))
         if i < 2 && !awake && !remote { p.appendOval(in: oval(b, 9.5)); p.windingRule = .evenOdd }
         fill(p)
     }
-    for (a, b, n) in [(0, 1, 4.5), (3, 4, 3.5), (5, 6, 3.5), (6, 7, 3.5)] where !remote || a != 3 { neck(blobs[a], blobs[b], n * f) }
+    for (a, b, n) in [(0, 1, 4.5), (3, 4, 3.5), (5, 6, 3.5), (6, 7, 3.5)] where !remote || a != 3 { neck(blobs[a], blobs[b], n) }
     if remote {
-        let haar: [[CGFloat]] = [[12, 52, 6, 56, 1, 63], [13, 66, 13, 66, 3, 87], [21, 67, 21, 67, 22, 100], [37, 62, 37, 62, 47, 107],
-                                 [60, 62, 60, 62, 72, 102], [80, 66, 80, 66, 98, 88], [88, 66, 88, 66, 99, 63], [94, 56, 88, 52, 80, 54],
-                                 [66, 59, 34, 59, 20, 54]]
-        let p = NSBezierPath()
-        p.move(to: NSPoint(x: 20, y: 54))
-        for c in haar {
-            p.curve(to: NSPoint(x: c[4], y: c[5]), controlPoint1: NSPoint(x: c[0], y: c[1]), controlPoint2: NSPoint(x: c[2], y: c[3]))
-        }
-        p.close()
-        fill(p)
+        let antenne: [Blob] = [(50, 70, 4.5), (50, 93, 10)]
+        for b in antenne { fill(NSBezierPath(ovalIn: oval(b, b.r))) }
+        neck(antenne[0], antenne[1], 3.5)
     }
 }
 
@@ -2830,7 +2823,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     var remote = false { didSet { if remote != oldValue { icoon() } } }
     func icoon() { statusItem.button?.image = Brand.menuBarIcon(awake: wakker.on, remote: remote) }
-    private var vooraf: (servers: Set<Int32>?, tailscale: Bool, wakker: Bool) = (nil, true, true)
+    private var vooraf: (servers: Set<Int32>?, tailscale: Bool) = (nil, true)
     let tailscaleIDs = ["io.tailscale.ipn.macsys", "io.tailscale.ipn.macos"]
     var tailscaleApp: NSRunningApplication? {
         tailscaleIDs.lazy.compactMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0).first }.first
@@ -2842,7 +2835,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard !remote else {
             remote = false
             let v = vooraf
-            if !v.wakker { wakker.stop() }
+            wakker.stop()
             if let before = v.servers {
                 Task.detached { for s in DevModel.listening() where !before.contains(s.pid) { Darwin.kill(s.pid, SIGTERM) } }
             }
@@ -2868,7 +2861,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NSApp.activate(ignoringOtherApps: true)
             if alert.runModal() == .alertFirstButtonReturn { _ = Wakker.installeerRegel() }
         }
-        vooraf = (nil, tailscaleApp != nil, wakker.on)
+        vooraf = (nil, tailscaleApp != nil)
         wakker.start()
         remote = wakker.on
         guard remote else { return }
