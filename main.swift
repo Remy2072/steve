@@ -2569,6 +2569,7 @@ struct SchoonmaakPanel: View {
 
 nonisolated enum Update {
     static let api = URL(string: "https://api.github.com/repos/Remy2072/steve/releases/latest")!
+    static let download = URL(string: "https://github.com/Remy2072/steve/releases/latest/download/Steve.dmg")!
 
     static func nieuwer(_ a: String, dan b: String) -> Bool {
         let x = a.split(separator: ".").map { Int($0) ?? 0 }, y = b.split(separator: ".").map { Int($0) ?? 0 }
@@ -2820,7 +2821,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    @objc func openUpdate() { if let u = update { NSWorkspace.shared.open(u.url) } }
+    @objc func openUpdate() { NSWorkspace.shared.open(Update.download) }
 
     @objc func pickColor() {
         NSColorSampler().show { [weak self] color in

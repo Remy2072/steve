@@ -51,9 +51,9 @@ if [[ "${1:-}" == "--dmg" ]]; then
   DMG=$(mktemp -d)
   ditto "$APP" "$DMG/Steve.app"
   ln -s /Applications "$DMG/Applications"
-  hdiutil create -quiet -volname Steve -srcfolder "$DMG" -ov -format UDZO "build.noindex/Steve-$VERSIE.dmg"
+  hdiutil create -quiet -volname Steve -srcfolder "$DMG" -ov -format UDZO "build.noindex/Steve.dmg"
   rm -rf "$DMG"
-  echo "Dmg: $PWD/build.noindex/Steve-$VERSIE.dmg (zet die bij een release v$VERSIE op github.com/Remy2072/steve)"
+  echo "Dmg: $PWD/build.noindex/Steve.dmg (zet die bij een release v$VERSIE op github.com/Remy2072/steve)"
 fi
 if [[ "${1:-}" == "--install" ]]; then
   pkill -x Steve || true

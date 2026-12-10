@@ -43,5 +43,5 @@ Elk hulpje staat los aan of uit in het menu.
 - Nieuwe gebruikers krijgen de functies voor developers (Op afstand werken, Devservers, Git overzicht, Claude sessies) en Apple Muziek blokkeren uit; aanzetten kan in Instellingen.
 - Git overzicht kijkt standaard in `~/Documents/Projecten` en `~/Documents/RMD Innovations` als die bestaan; met de mapknop kies je zelf mappen (opgeslagen als `gitMappen`).
 - Updates: Steve kijkt bij het opstarten en elke 6 uur naar de nieuwste release op `github.com/Remy2072/steve`. Is die nieuwer dan de eigen versie, dan staat bovenaan het menu "Nieuwe versie … downloaden".
-- Nieuwe versie uitbrengen: verhoog `VERSIE` in `build.sh`, draai `./build.sh --dmg` en zet de dmg bij een release met tag `v<versie>` op GitHub. De repo moet openbaar zijn, anders ziet Steve de release niet.
+- Nieuwe versie uitbrengen: verhoog `VERSIE` in `build.sh`, draai `./build.sh --dmg` en zet `Steve.dmg` (vaste naam, zonder versie) bij een release met tag `v<versie>` op GitHub; de menuregel en de README linken naar `releases/latest/download/Steve.dmg`. De repo moet openbaar zijn, anders ziet Steve de release niet.
 - Nog niet geregeld: ondertekenen met een Apple Developer ID en notarisatie. Zonder dat blokkeert macOS de app op andere Macs.
