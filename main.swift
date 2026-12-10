@@ -5,6 +5,7 @@ import AudioToolbox
 import CoreLocation
 import CoreWLAN
 import SwiftUI
+import Quartz
 import UniformTypeIdentifiers
 import ServiceManagement
 import IOKit.ps
@@ -1113,6 +1114,7 @@ struct UitlegPanel: View {
     static let items: [(String, String, String)] = [
         ("sun.max", "Wakker houden", "Houdt je Mac wakker, ook dichtgeklapt. Stopt op accu bij 10%."),
         ("iphone", "Op afstand werken", "Wakker houden plus de Claude-app en Tailscale, om vanaf je telefoon verder te werken. Uit stopt alleen wat Steve erbij aanzette."),
+        ("tray", "Bakje", "Sleep bestanden naar de notch of het icoon van Steve, of schud tijdens het slepen. Klik op het stapeltje voor raster of lijst, spatie toont Quick Look. Sleep ze er later uit; gesloten bakjes staan in het menu."),
         ("server.rack", "Devservers", "Welke lokale servers draaien, met openen en stoppen."),
         ("arrow.triangle.branch", "Git overzicht", "Projecten met wijzigingen die nog niet gecommit of gepusht zijn, of die achterlopen op GitHub, met een knop om bij te werken en een knop naar VS Code."),
         ("terminal", "Claude sessies", "Welke Claude Code-sessies er draaien, met hun titel, in welk project en hoe lang al, met een stopknop."),
@@ -2618,6 +2620,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     lazy var gitPanel = makePanel { close in GitPanel(model: self.git, close: close) }
     lazy var devPanel = makePanel { close in DevPanel(model: self.dev, close: { self.dev.stop(); close() }) }
     let volumes = VolumeModel()
+    let bakje = Bakje()
     lazy var volumePanel = makePanel { close in VolumePanel(model: self.volumes, close: { self.volumes.panelOpen = false; close() }) }
     lazy var schoonmaakPanel = makePanel(draggable: false) { close in SchoonmaakPanel(model: self.schoonmaak, close: { self.schoonmaak.stop(); close() }) }
 
@@ -2653,6 +2656,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     let sigterm = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+
+    func applicationWillFinishLaunching(_ notification: Notification) { bakje.checkLogin() }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.appearance = Instellingen.appearance(instellingen.weergave)
@@ -2695,11 +2700,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if blockMusic { NSWorkspace.shared.runningApplications.forEach { quitIfMusic($0) } }
         registerHotKeys()
         volumes.start()
+        neemBakjeOver()
+        bakje.statusItem = statusItem
+        bakje.herstelIcoon = { [weak self] in self?.icoon() }
+        if aan("Bakje") { bakje.start() }
+        if bakje.on, !teOpenen.isEmpty { bakje.open(teOpenen) }
+        teOpenen = []
+        gestart = true
         if defaults.bool(forKey: "herstelRemote") {
             defaults.removeObject(forKey: "herstelRemote")
             zetRemoteAan(stil: true)
         }
     }
+
+    func neemBakjeOver() {
+        guard defaults.object(forKey: "bakjeOvergezet") == nil else { return }
+        defaults.set(true, forKey: "bakjeOvergezet")
+        guard let oud = defaults.persistentDomain(forName: "nl.rmd.bakje") else { return zet("Bakje", false) }
+        NSRunningApplication.runningApplications(withBundleIdentifier: "nl.rmd.bakje").forEach { $0.terminate() }
+        for key in ["shelves", "recent", "sort", "listView"] { if let v = oud[key] { defaults.set(v, forKey: key) } }
+    }
+
+    var gestart = false
+    var teOpenen: [URL] = []
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        if bakje.on { bakje.open(urls) } else if !gestart { teOpenen += urls }
+    }
+
+    override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { bakje.on }
+    override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) { bakje.beginPreviewPanelControl(panel) }
+    override func endPreviewPanelControl(_ panel: QLPreviewPanel!) { bakje.endPreviewPanelControl(panel) }
 
     func applicationWillTerminate(_ notification: Notification) {
         volumes.stopAll()
@@ -2799,6 +2830,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case "Op afstand werken" where !on && remote: toggleRemote()
         case "Kleur kiezen ⌃⌘C": updateHotKeys()
         case "Volume per app": volumes.on = on; updateHotKeys()
+        case "Bakje": on ? bakje.start() : bakje.stop()
         case "Toetsenbord schoonmaken" where !on: schoonmaak.stop()
         default: break
         }
@@ -2964,6 +2996,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         add("Wakker houden", #selector(toggleAwake), on: wakker.on)
         add("Op afstand werken", #selector(toggleRemote), on: remote)
+        sep()
+        if bakje.on { bakje.addItems(to: menu) }
         sep()
         add("Devservers", #selector(showDev))
         add("Git overzicht", #selector(showGit))
@@ -3229,6 +3263,7 @@ if CommandLine.arguments.contains("--selftest") {
                  "Alles is on only when no listed feature is off")
     let iconen = [Brand.menuBarIcon(), Brand.menuBarIcon(awake: true), Brand.menuBarIcon(awake: true, remote: true)]
     precondition(iconen.allSatisfy(\.isTemplate) && Set(iconen.compactMap(\.tiffRepresentation)).count == 3, "three different template icons")
+    MainActor.assumeIsolated { bakjeSelftest() }
     print("selftest ok")
     exit(0)
 }

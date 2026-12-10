@@ -16,6 +16,22 @@ Vernoemd naar Steve uit Minecraft en Steve Jobs: allebei alleskunners, net als d
 
 Wakker houden houdt je Mac en scherm wakker, ook dichtgeklapt. Op afstand werken opent daar de Claude-app en Tailscale bij, zodat je vanaf je telefoon verder kunt. Aan het icoon in de menubalk zie je wat aanstaat.
 
+### Bakje
+
+![De notch licht limoen op en eronder staat een bakje met drie bestanden](docs/bakje-notch.png)
+
+Leg bestanden even in een bakje en sleep ze er later uit naar hun nieuwe plek. Sleep ze naar de notch, of midden bovenaan als je scherm geen notch heeft, en er verschijnt een bakje. Het kan ook door te schudden tijdens het slepen, door ze op het icoon van Steve in de menubalk te slepen (dat wordt dan een bakje), op Steve.app in Finder of op een bakje dat al openstaat. In het menu staan Nieuw bakje en Nieuw bakje uit klembord.
+
+![Een bakje als stapeltje en uitgeklapt als raster](docs/bakje-uitklappen.png)
+
+Een bakje is een compact stapeltje. Klik erop en het klapt uit; spatie toont Quick Look. Sleep het stapeltje of één bestand naar de nieuwe plek en het gaat uit het bakje.
+
+![Een uitgeklapt bakje als lijst](docs/bakje-lijst.png)
+
+Kies raster of lijst en sorteer op naam, soort of grootte. Met een rechtsklik op een bestand hernoem je het; onder de knop met de drie puntjes maak je van alles een zip of zet je alles in de prullenmand. Open bakjes blijven staan als je Steve opnieuw start. Een bakje dat je sluit, of dat openstond toen je uitlogde, haal je terug via Recente bakjes in het menu.
+
+Bakje was eerst een losse app; die kun je weggooien, Steve neemt je bakjes over.
+
 ### Devservers en Claude sessies
 
 ![De vensters Devservers en Claude sessies](docs/devservers.png)

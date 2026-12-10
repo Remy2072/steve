@@ -5,7 +5,7 @@ VERSIE=1.2
 APP=build.noindex/Steve.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-swiftc -O -target arm64-apple-macos15.0 main.swift -o "$APP/Contents/MacOS/Steve"
+swiftc -O -target arm64-apple-macos15.0 main.swift bakje.swift -o "$APP/Contents/MacOS/Steve"
 cp colornames.csv colornames-LICENSE "$APP/Contents/Resources/"
 FONT=$(ls ~/Documents/Projecten/Servers/mijn-omelette/static/fonts/SuisseIntl-Regular.woff2 \
   ~/Documents/Projecten/Hugo/omelette-du-fromage/static/fonts/SuisseIntl-Regular.woff2 2>/dev/null | head -1 || true)
@@ -27,6 +27,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+  <key>CFBundleDevelopmentRegion</key><string>nl</string>
+  <key>CFBundleAllowMixedLocalizations</key><true/>
   <key>CFBundleExecutable</key><string>Steve</string>
   <key>CFBundleIdentifier</key><string>nl.rmd.gereedschap</string>
   <key>CFBundleName</key><string>Steve</string>
@@ -34,6 +36,15 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSIE</string>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key><string>Bestand of map</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSHandlerRank</key><string>None</string>
+      <key>LSItemContentTypes</key><array><string>public.item</string></array>
+    </dict>
+  </array>
   <key>LSMinimumSystemVersion</key><string>15.0</string>
   <key>LSUIElement</key><true/>
   <key>NSAppleEventsUsageDescription</key><string>Steve laat Spotify afspelen als de Muziek-app opent, en vraagt Finder om apps waarvoor je wachtwoord nodig is naar de prullenbak te zetten.</string>
