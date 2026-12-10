@@ -1070,6 +1070,9 @@ struct InstellingenPanel: View {
             HStack {
                 SluitKnop(close: close)
                 Text("Instellingen")
+                Spacer()
+                Text("Steve \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
+                    .foregroundStyle(Brand.tekstZacht)
             }
             HStack(spacing: 12) {
                 Image(systemName: "circle.lefthalf.filled").font(.system(size: 16)).frame(width: 24, height: 20)
