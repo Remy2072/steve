@@ -1115,7 +1115,7 @@ struct UitlegPanel: View {
         ("terminal", "Claude sessies", "Welke Claude Code-sessies er draaien, met hun titel, in welk project en hoe lang al, met een stopknop."),
         ("eyedropper", "Kleur kiezen ⌃⌘C", "Pak een kleur van je scherm, hij staat meteen op je klembord. In het Kleurenvenster zie je kleurwaarden, contrast en je laatste kleuren."),
         ("speedometer", "Internetsnelheid testen", "Meet download, upload en ping."),
-        ("slider.horizontal.3", "Volume per app", "Elke app een eigen volume, en het hoofdvolume."),
+        ("slider.horizontal.3", "Volume per app", "Elke app een eigen volume, en het hoofdvolume. Openen met ⌃⌘V."),
         ("keyboard", "Toetsenbord schoonmaken", "Zet je toetsen uit tot je op Klaar klikt."),
         ("trash", "Apps verwijderen", "Sleep een app erin; Steve vindt de restjes en gooit alles in de prullenmand."),
         ("textformat", "Opmaak weghalen bij kopiëren", "Gekopieerde tekst plak je zonder opmaak."),
@@ -2196,6 +2196,14 @@ final class VolumeModel: ObservableObject {
         apply()
     }
 
+    var canReset: Bool { !volumes.isEmpty || !muted.isEmpty }
+
+    func reset() {
+        volumes = [:]
+        muted = []
+        apply()
+    }
+
     func stopAll() { taps = [:] }
 
     private var output: AudioObjectID? { Geluid.value(Geluid.system, kAudioHardwarePropertyDefaultOutputDevice, AudioObjectID(0)) }
@@ -2330,6 +2338,10 @@ struct VolumePanel: View {
                 SluitKnop(close: close)
                 Text("Volume per app")
                 Spacer()
+                Button { model.reset() } label: { Image(systemName: "arrow.counterclockwise").fontWeight(.semibold).frame(width: 16) }
+                    .buttonStyle(Knop(fill: Brand.knopZacht, hover: Brand.knopHover, round: true))
+                    .disabled(!model.canReset)
+                    .help("Alle apps terug naar 100%")
                 Toggle(isOn: $model.on) { Image(systemName: "power").fontWeight(.semibold) }
                     .toggleStyle(RondToggle())
                     .help(model.on ? "Zet uit: alle apps weer op vol volume" : "Zet aan")
@@ -2571,7 +2583,7 @@ nonisolated enum Update {
     }
 }
 
-@MainActor var hotKeyAction: (() -> Void)?
+@MainActor var hotKeyActions: [UInt32: () -> Void] = [:]
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
@@ -2677,7 +2689,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(appLaunched(_:)), name: NSWorkspace.didLaunchApplicationNotification, object: nil)
         if blockMusic { NSWorkspace.shared.runningApplications.forEach { quitIfMusic($0) } }
-        registerColorHotKey()
+        registerHotKeys()
         volumes.start()
         if defaults.bool(forKey: "herstelRemote") {
             defaults.removeObject(forKey: "herstelRemote")
@@ -2746,25 +2758,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return true
     }
 
-    var hotKeyRef: EventHotKeyRef?
+    var hotKeyRefs: [UInt32: EventHotKeyRef] = [:]
 
-    func registerColorHotKey() {
-        hotKeyAction = { [weak self] in self?.pickColor() }
+    func registerHotKeys() {
+        hotKeyActions = [1: { [weak self] in self?.pickColor() }, 2: { [weak self] in self?.showVolumes() }]
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
-            MainActor.assumeIsolated { hotKeyAction?() }
+        InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
+            var hk = EventHotKeyID()
+            GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
+                              MemoryLayout<EventHotKeyID>.size, nil, &hk)
+            let id = hk.id
+            MainActor.assumeIsolated { hotKeyActions[id]?() }
             return noErr
         }, 1, &spec, nil, nil)
-        updateHotKey()
+        updateHotKeys()
     }
 
-    func updateHotKey() {
-        if aan("Kleur kiezen ⌃⌘C"), hotKeyRef == nil {
-            RegisterEventHotKey(UInt32(kVK_ANSI_C), UInt32(cmdKey | controlKey),
-                                EventHotKeyID(signature: OSType(0x4752_4453), id: 1), GetApplicationEventTarget(), 0, &hotKeyRef)
-        } else if !aan("Kleur kiezen ⌃⌘C"), let ref = hotKeyRef {
-            UnregisterEventHotKey(ref)
-            hotKeyRef = nil
+    func updateHotKeys() {
+        for (id, feature, key) in [(UInt32(1), "Kleur kiezen ⌃⌘C", kVK_ANSI_C), (2, "Volume per app", kVK_ANSI_V)] {
+            if aan(feature), hotKeyRefs[id] == nil {
+                var ref: EventHotKeyRef?
+                RegisterEventHotKey(UInt32(key), UInt32(cmdKey | controlKey),
+                                    EventHotKeyID(signature: OSType(0x4752_4453), id: id), GetApplicationEventTarget(), 0, &ref)
+                hotKeyRefs[id] = ref
+            } else if !aan(feature), let ref = hotKeyRefs.removeValue(forKey: id) {
+                UnregisterEventHotKey(ref)
+            }
         }
     }
 
@@ -2774,8 +2793,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         switch name {
         case "Wakker houden" where !on: wakker.stop()
         case "Op afstand werken" where !on && remote: toggleRemote()
-        case "Kleur kiezen ⌃⌘C": updateHotKey()
-        case "Volume per app": volumes.on = on
+        case "Kleur kiezen ⌃⌘C": updateHotKeys()
+        case "Volume per app": volumes.on = on; updateHotKeys()
         case "Toetsenbord schoonmaken" where !on: schoonmaak.stop()
         default: break
         }
@@ -2952,7 +2971,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(speed.running ? "Internetsnelheid testen…" : "Internetsnelheid testen", #selector(testSpeed), als: "Internetsnelheid testen")
         add("Internetsnelheid", #selector(showSpeed), als: "Internetsnelheid testen")
         sep()
-        add("Volume per app", #selector(showVolumes))
+        add("Volume per app", #selector(showVolumes), key: "v", mods: [.control, .command])
         add("Toetsenbord schoonmaken", #selector(cleanKeyboard))
         add("Apps verwijderen", #selector(removeApp))
         sep()

@@ -44,7 +44,7 @@ Meet download, upload en ping. Steve bewaart je laatste tien metingen, met de na
 
 ![Het venster Volume per app met een schuif per app](docs/volume.png)
 
-Elke app die geluid maakt krijgt een eigen schuif en dempknop, met het hoofdvolume erboven. Steve onthoudt het volume per app.
+Elke app die geluid maakt krijgt een eigen schuif en dempknop, met het hoofdvolume erboven. Steve onthoudt het volume per app. De resetknop zet alle apps weer op 100%. Met ⌃⌘V open je het venster vanuit elke app.
 
 ### Toetsenbord schoonmaken en apps verwijderen
 
