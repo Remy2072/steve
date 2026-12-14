@@ -2581,6 +2581,51 @@ nonisolated enum Update {
         return false
     }
 
+    static let team = "PY62MX2LJW"
+    struct Mislukt: Error {}
+
+    /// Haalt de nieuwste dmg op en vervangt deze app ermee, maar alleen als die app door ons team is ondertekend en nieuwer is.
+    static func install(over app: URL, huidig: String) async throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("steve-update-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+        let (tmp, response) = try await URLSession.shared.download(from: download)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Mislukt() }
+        let dmg = dir.appendingPathComponent("Steve.dmg"), mount = dir.appendingPathComponent("mnt", isDirectory: true)
+        try fm.moveItem(at: tmp, to: dmg)
+        guard run("/usr/bin/hdiutil", ["attach", dmg.path, "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mount.path]) else { throw Mislukt() }
+        defer { _ = run("/usr/bin/hdiutil", ["detach", mount.path, "-force"]) }
+        let nieuw = mount.appendingPathComponent("Steve.app")
+        guard run("/usr/bin/codesign", ["--verify", "--deep", "--strict",
+                                        "-R", "=anchor apple generic and certificate leaf[subject.OU] = \"\(team)\"", nieuw.path]),
+              let versie = NSDictionary(contentsOf: nieuw.appendingPathComponent("Contents/Info.plist"))?["CFBundleShortVersionString"] as? String,
+              nieuwer(versie, dan: huidig) else { throw Mislukt() }
+        let staging = app.deletingLastPathComponent().appendingPathComponent(".Steve-update.app")
+        try? fm.removeItem(at: staging)
+        guard run("/usr/bin/ditto", [nieuw.path, staging.path]) else { throw Mislukt() }
+        _ = try fm.replaceItemAt(app, withItemAt: staging)
+    }
+
+    /// Start de app opnieuw zodra dit proces weg is.
+    static func relaunch(_ app: URL) {
+        let p = Process()
+        p.executableURL = URL(filePath: "/bin/sh")
+        p.arguments = ["-c", "while kill -0 \(getpid()) 2>/dev/null; do sleep 0.2; done; open \"$0\"", app.path]
+        try? p.run()
+    }
+
+    static func run(_ tool: String, _ args: [String]) -> Bool {
+        let p = Process()
+        p.executableURL = URL(filePath: tool)
+        p.arguments = args
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return false }
+        p.waitUntilExit()
+        return p.terminationStatus == 0
+    }
+
     static func parse(_ data: Data) -> (versie: String, url: URL)? {
         guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let tag = o["tag_name"] as? String, let url = (o["html_url"] as? String).flatMap(URL.init(string:)),
@@ -2853,7 +2898,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    @objc func openUpdate() { NSWorkspace.shared.open(Update.download) }
+    var updating = false
+
+    @objc func openUpdate() {
+        guard !updating else { return }
+        updating = true
+        let huidig = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+        let app = Bundle.main.bundleURL
+        Task {
+            do {
+                try await Update.install(over: app, huidig: huidig)
+                Update.relaunch(app)
+                NSApp.terminate(nil)
+            } catch {
+                // lukt het niet (geen schrijfrechten, andere handtekening), dan ouderwets via de dmg
+                updating = false
+                NSWorkspace.shared.open(Update.download)
+            }
+        }
+    }
 
     @objc func pickColor() {
         NSColorSampler().show { [weak self] color in
@@ -2997,7 +3060,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         func sep() { if let last = menu.items.last, !last.isSeparatorItem { menu.addItem(.separator()) } }
         if let u = update {
-            add("Nieuwe versie \(u.versie) downloaden", #selector(openUpdate))
+            add(updating ? "Steve wordt bijgewerkt…" : "Bijwerken naar \(u.versie)", #selector(openUpdate))
             sep()
         }
         add("Wakker houden", #selector(toggleAwake), on: wakker.on)

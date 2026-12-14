@@ -1034,6 +1034,161 @@ enum SortMode: String, CaseIterable {
     case size = "Grootte (grootste eerst)"
 }
 
+/// Finder zegt niet waar een gesleept bestand landt, dus na het slepen kijkt dit welke nieuwe bestanden met
+/// dezelfde naam in een cloudmap (Google Drive, Dropbox, iCloud Drive) verschijnen en volgt hun upload.
+@MainActor
+final class UploadWatch {
+    static let roots = ["~/Library/CloudStorage", "~/Library/Mobile Documents/com~apple~CloudDocs"]
+        .map { NSString(string: $0).expandingTildeInPath }
+        .filter { FileManager.default.fileExists(atPath: $0) }
+    var onUpdate: (Double) -> Void = { _ in }
+    var onEnd: (_ uploaded: Bool) -> Void = { _ in }
+    private var names: Set<String> = []
+    private var files: Set<String> = []
+    private var live: [String: Progress] = [:]
+    private var subscribers: [Any] = []
+    private var stream: FSEventStreamRef?
+    private var timer: Timer?
+    private var deadline = Date()
+    private var lastSeen = Date.distantPast
+
+    func watch(_ dropped: [String]) {
+        guard !Self.roots.isEmpty, !dropped.isEmpty else { return }
+        names.formUnion(dropped)
+        deadline = Date().addingTimeInterval(60)
+        guard stream == nil else { return }
+        var context = FSEventStreamContext(version: 0, info: Unmanaged.passRetained(self).toOpaque(), retain: nil, release: nil, copyDescription: nil)
+        let callback: FSEventStreamCallback = { _, info, count, paths, _, _ in
+            guard let info, let paths = unsafeBitCast(paths, to: NSArray.self) as? [String] else { return }
+            let me = Unmanaged<UploadWatch>.fromOpaque(info).takeUnretainedValue()
+            MainActor.assumeIsolated { paths.prefix(count).forEach(me.seen) }
+        }
+        guard let s = FSEventStreamCreate(nil, callback, &context, Self.roots as CFArray, FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.3,
+                                          FSEventStreamCreateFlags(kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagUseCFTypes))
+        else { return Unmanaged.passUnretained(self).release() }
+        stream = s
+        FSEventStreamSetDispatchQueue(s, .main)
+        FSEventStreamStart(s)
+        timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
+    }
+
+    func stop() {
+        guard let s = stream else { return }
+        FSEventStreamStop(s)
+        FSEventStreamInvalidate(s)
+        FSEventStreamRelease(s)
+        stream = nil
+        Unmanaged.passUnretained(self).release()
+        timer?.invalidate()
+        subscribers.forEach(Progress.removeSubscriber)
+        subscribers = []
+        names = []
+        files = []
+        live = [:]
+    }
+
+    static func matches(_ path: String, _ names: Set<String>) -> Bool {
+        guard let root = roots.first(where: { path.hasPrefix($0 + "/") }) else { return false }
+        let parts = path.dropFirst(root.count + 1).split(separator: "/").map(String.init)
+        return !parts.contains(".Trash") && !(parts.last ?? ".").hasPrefix(".") && parts.contains(where: names.contains)
+    }
+
+    private func seen(_ path: String) {
+        guard Self.matches(path, names) else { return }
+        lastSeen = Date()
+        let url = URL(fileURLWithPath: path)
+        // op dezelfde schijf (iCloud Drive) verplaatst Finder een map in één keer: dan komt er alleen een melding voor de map
+        if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+            let inside = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles])
+            return (inside?.allObjects as? [URL] ?? []).forEach { follow($0) }
+        }
+        follow(url)
+    }
+
+    private func follow(_ url: URL) {
+        let path = url.path
+        guard !files.contains(path), (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true else { return }
+        files.insert(path)
+        subscribers.append(Progress.addSubscriber(forFileURL: url) { [weak self] p in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.live[path] = p } }
+            return { DispatchQueue.main.async { MainActor.assumeIsolated { self?.live[path] = nil } } }
+        })
+    }
+
+    private func tick() {
+        guard !files.isEmpty else {
+            if Date() > deadline { stop(); onEnd(false) }
+            return
+        }
+        var total = 0.0, done = 0.0, all = true
+        for path in files {
+            guard let v = try? URL(fileURLWithPath: path).resourceValues(forKeys: [.fileSizeKey, .ubiquitousItemIsUploadedKey]) else {
+                files.remove(path)
+                continue
+            }
+            let size = Double(max(v.fileSize ?? 0, 1))
+            total += size
+            if v.ubiquitousItemIsUploaded == true { done += size } else {
+                all = false
+                done += size * min(max(live[path]?.fractionCompleted ?? 0, 0), 0.99)
+            }
+        }
+        // een map komt bestand voor bestand binnen: pas klaar als er even niets nieuws meer bij komt
+        if all, !files.isEmpty, Date().timeIntervalSince(lastSeen) > 3 {
+            stop()
+            onUpdate(1)
+            onEnd(true)
+        } else if total > 0 {
+            onUpdate(done / total)
+        }
+    }
+}
+
+final class UploadRing: NSView {
+    private let track = CAShapeLayer()
+    private let arc = CAShapeLayer()
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        translatesAutoresizingMaskIntoConstraints = false
+        for l in [track, arc] {
+            l.fillColor = nil
+            l.lineWidth = 4
+            l.lineCap = .round
+            layer?.addSublayer(l)
+        }
+        arc.strokeEnd = 0
+        paint()
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    func set(_ fraction: Double) { arc.strokeEnd = CGFloat(fraction) }
+
+    private func paint() {
+        track.strokeColor = cg(Bak.tekst.withAlphaComponent(0.15))
+        arc.strokeColor = cg(Bak.tekst)
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        paint()
+    }
+
+    override func layout() {
+        super.layout()
+        let r = bounds.insetBy(dx: 3, dy: 3)
+        // met de klok mee vanaf boven, zoals het cirkeltje in Finder
+        var t = CGAffineTransform(translationX: r.midX, y: r.midY).rotated(by: .pi / 2).scaledBy(x: 1, y: -1)
+        let path = CGPath(ellipseIn: r.offsetBy(dx: -r.midX, dy: -r.midY), transform: &t)
+        for l in [track, arc] {
+            l.frame = bounds
+            l.path = path
+        }
+    }
+}
+
 final class ShelfView: NSView {
     static let compactSize = NSSize(width: 198, height: 207)
     static let expandedWidth: CGFloat = 380
@@ -1078,6 +1233,9 @@ final class ShelfView: NSView {
     private let hintIcon = NSImageView(image: NSImage(systemSymbolName: "arrow.down.doc", accessibilityDescription: nil)?
         .withSymbolConfiguration(.init(pointSize: 36, weight: .light)) ?? NSImage())
     private let drop = DropOverlay()
+    private let ring = UploadRing()
+    private let upload = UploadWatch()
+    private var uploaded: Double?
     private let count = ClickPill()
     private let titleCount = Bak.label("", Bak.label)
     private let titleSize = Bak.label("", Bak.label, Bak.tekstZacht)
@@ -1139,12 +1297,34 @@ final class ShelfView: NSView {
             self?.reconcile()
             return self?.tiles.map(\.url) ?? []
         }
-        pile.onDropped = { [weak self] in self?.clear() }
+        pile.onDropped = { [weak self] in
+            guard let self else { return }
+            self.upload.watch(self.tiles.map(\.url.lastPathComponent))
+            self.clear()
+        }
+        upload.onUpdate = { [weak self] in
+            self?.uploaded = $0
+            self?.showUpload()
+        }
+        upload.onEnd = { [weak self] ok in
+            guard let self else { return }
+            guard ok else {
+                self.uploaded = nil
+                return self.showUpload()
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.uploaded == 1 else { return }
+                    self.uploaded = nil
+                    if self.tiles.isEmpty { self.closeShelf() } else { self.showUpload() }
+                }
+            }
+        }
         pile.onClick = { [weak self] in self?.expand() }
         count.onClick = { [weak self] in self?.expand() }
         hintIcon.translatesAutoresizingMaskIntoConstraints = false
         hintIcon.contentTintColor = Bak.tekst
-        [pile, hint, hintIcon, count].forEach(compact.addSubview)
+        [pile, hint, hintIcon, ring, count].forEach(compact.addSubview)
 
         scroll.translatesAutoresizingMaskIntoConstraints = false
         scroll.hasVerticalScroller = false
@@ -1200,6 +1380,10 @@ final class ShelfView: NSView {
             pile.bottomAnchor.constraint(equalTo: count.topAnchor, constant: -10),
             hintIcon.centerXAnchor.constraint(equalTo: centerXAnchor),
             hintIcon.centerYAnchor.constraint(equalTo: centerYAnchor, constant: -8),
+            ring.centerXAnchor.constraint(equalTo: hintIcon.centerXAnchor),
+            ring.centerYAnchor.constraint(equalTo: hintIcon.centerYAnchor, constant: -8),
+            ring.widthAnchor.constraint(equalToConstant: 44),
+            ring.heightAnchor.constraint(equalToConstant: 44),
             hint.centerXAnchor.constraint(equalTo: centerXAnchor),
             hint.topAnchor.constraint(equalTo: hintIcon.bottomAnchor, constant: 10),
             count.centerXAnchor.constraint(equalTo: compact.centerXAnchor),
@@ -1302,8 +1486,7 @@ final class ShelfView: NSView {
 
     private func refresh() {
         let n = tiles.count
-        hint.isHidden = n > 0
-        hintIcon.isHidden = n > 0
+        showUpload()
         pile.isHidden = n == 0
         pile.show(tiles.sorted { $0.added > $1.added }.map(\.url))
         count.isHidden = n == 0
@@ -1315,6 +1498,15 @@ final class ShelfView: NSView {
         applyChrome()
         fitHeight()
         onChange()
+    }
+
+    private func showUpload() {
+        let empty = tiles.isEmpty
+        hint.isHidden = !empty
+        hintIcon.isHidden = !empty || uploaded != nil
+        ring.isHidden = !empty || uploaded == nil
+        ring.set(uploaded ?? 0)
+        hint.stringValue = uploaded.map { $0 >= 1 ? "Geüpload" : "Uploaden… \(Int($0 * 100))%" } ?? "Sleep bestanden hierheen"
     }
 
     private func showSize() {
@@ -1330,7 +1522,10 @@ final class ShelfView: NSView {
     func add(_ urls: [URL]) {
         for url in urls where !tiles.contains(where: { $0.url == url }) {
             let tile = TileView(url: url)
-            tile.onDropped = { [weak self] in self?.remove($0) }
+            tile.onDropped = { [weak self] in
+                self?.upload.watch([$0.url.lastPathComponent])
+                self?.remove($0)
+            }
             tile.onRemove = { [weak self] in self?.remove($0) }
             tile.onRenamed = { [weak self] in
                 self?.sortItems()
@@ -1397,6 +1592,8 @@ final class ShelfView: NSView {
     }
 
     @objc func closeShelf() {
+        upload.stop()
+        uploaded = nil
         onWillClose(bookmarks)
         clear()
         onClose()
@@ -2151,6 +2348,12 @@ func bakjeSelftest() {
     precondition(![0, 10, 20, 10, 0, 10, 20].enumerated().map { slow.feed(x: CGFloat($1), time: Double($0) * 0.05) }.contains(true),
                  "small wiggles must not trigger")
     precondition(consoleLogin().map { $0 <= Date() } == true, "console login time should be readable")
+    if let root = UploadWatch.roots.first {
+        let n: Set = ["Beelden", "a.mov"]
+        precondition(UploadWatch.matches(root + "/X/Mijn Drive/Beelden/1.mov", n) && UploadWatch.matches(root + "/X/a.mov", n)
+                     && !UploadWatch.matches(root + "/X/.Trash/a.mov", n) && !UploadWatch.matches(root + "/X/Beelden/.DS_Store", n)
+                     && !UploadWatch.matches(root + "/X/b.mov", n) && !UploadWatch.matches("/tmp/a.mov", n), "upload match")
+    }
 
     let fm = FileManager.default
     let tmp = fm.temporaryDirectory.appendingPathComponent("bakje-selftest-\(UUID().uuidString)", isDirectory: true)

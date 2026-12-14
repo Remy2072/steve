@@ -24,7 +24,7 @@ Leg bestanden even in een bakje en sleep ze er later uit naar hun nieuwe plek. S
 
 ![Een bakje als stapeltje en uitgeklapt als raster](docs/bakje-uitklappen.png)
 
-Een bakje is een compact stapeltje. Klik erop en het klapt uit; spatie toont Quick Look. Sleep het stapeltje of één bestand naar de nieuwe plek en het gaat uit het bakje.
+Een bakje is een compact stapeltje. Klik erop en het klapt uit; spatie toont Quick Look. Sleep het stapeltje of één bestand naar de nieuwe plek en het gaat uit het bakje. Sleep je ze naar Google Drive, Dropbox, OneDrive of iCloud Drive, dan toont het bakje een ring met hoe ver de upload is, en gaat het dicht als alles geüpload is.
 
 ![Een uitgeklapt bakje als lijst](docs/bakje-lijst.png)
 
@@ -88,4 +88,4 @@ Steve werkt op macOS 15 of nieuwer, op een Mac met Apple silicon.
 2. Open de dmg en sleep Steve naar Apps.
 3. Open Steve. macOS vraagt de eerste keer of je een app van internet wilt openen; klik op Open.
 
-Steve staat daarna in je menubalk. Steve kijkt zelf of er een nieuwe versie is; die staat dan bovenaan het menu.
+Steve staat daarna in je menubalk. Steve kijkt zelf of er een nieuwe versie is; dan staat bovenaan het menu "Bijwerken naar …" en werkt Steve zichzelf bij.
