@@ -2874,7 +2874,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         show(speedPanel)
     }
 
-    @objc func toggleAwake() { wakker.toggle() }
+    @objc func toggleAwake() {
+        wakker.toggle()
+        if wakker.on { waarschuwAccu("Daarna slaapt je Mac weer.") }
+    }
+
+    func waarschuwAccu(_ gevolg: String) {
+        guard let b = Wakker.battery(), b.onBattery else { return }
+        let alert = NSAlert()
+        alert.messageText = "Je Mac draait op accu (\(b.percent)%)"
+        alert.informativeText = "Wakker houden stopt bij 10%. " + gevolg
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
+    }
 
     var remote = false { didSet { if remote != oldValue { icoon() } } }
     func icoon() { statusItem.button?.image = Brand.menuBarIcon(awake: wakker.on, remote: remote) }
@@ -2930,13 +2942,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for url in [NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop"), tailscale].compactMap({ $0 }) {
             NSWorkspace.shared.openApplication(at: url, configuration: config)
         }
-        if !stil, let b = Wakker.battery(), b.onBattery {
-            let alert = NSAlert()
-            alert.messageText = "Je Mac draait op accu (\(b.percent)%)"
-            alert.informativeText = "Wakker houden stopt bij 10%. Daarna slaapt je Mac en stopt je sessie."
-            NSApp.activate(ignoringOtherApps: true)
-            alert.runModal()
-        }
+        if !stil { waarschuwAccu("Daarna slaapt je Mac en stopt je sessie.") }
     }
 
     @objc func showClaude() {
