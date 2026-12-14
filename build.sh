@@ -1,7 +1,7 @@
 #!/bin/zsh
 set -euo pipefail
 cd "${0:A:h}"
-VERSIE=1.3
+VERSIE=1.4
 APP=build.noindex/Steve.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
@@ -54,9 +54,27 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
-SIGN=-
-security find-identity -p codesigning 2>/dev/null | grep -q '"RMD Lokaal"' && SIGN="RMD Lokaal"
-codesign --force --sign "$SIGN" "$APP"
+DEVID="Developer ID Application: GGDEV B.V. (PY62MX2LJW)"
+if security find-identity -p codesigning -v 2>/dev/null | grep -q "$DEVID"; then
+  # hardened runtime blokkeert Apple Events, audio en locatie zonder deze rechten
+  ENT=$(mktemp)
+  cat > "$ENT" <<ENTS
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>com.apple.security.automation.apple-events</key><true/>
+  <key>com.apple.security.device.audio-input</key><true/>
+  <key>com.apple.security.personal-information.location</key><true/>
+</dict></plist>
+ENTS
+  codesign --force --options runtime --timestamp --entitlements "$ENT" --sign "$DEVID" "$APP"
+  rm "$ENT"
+else
+  SIGN=-
+  security find-identity -p codesigning 2>/dev/null | grep -q '"RMD Lokaal"' && SIGN="RMD Lokaal"
+  codesign --force --sign "$SIGN" "$APP"
+  DEVID=
+fi
 echo "Gebouwd: $PWD/$APP"
 if [[ "${1:-}" == "--dmg" ]]; then
   DMG=$(mktemp -d)
@@ -64,6 +82,14 @@ if [[ "${1:-}" == "--dmg" ]]; then
   ln -s /Applications "$DMG/Applications"
   hdiutil create -quiet -volname Steve -srcfolder "$DMG" -ov -format UDZO "build.noindex/Steve.dmg"
   rm -rf "$DMG"
+  if [[ -n "$DEVID" ]]; then
+    codesign --sign "$DEVID" --timestamp build.noindex/Steve.dmg
+    # wachtwoord staat in de sleutelhanger: xcrun notarytool store-credentials steve --apple-id ... --team-id PY62MX2LJW
+    xcrun notarytool submit build.noindex/Steve.dmg --keychain-profile steve --wait
+    xcrun stapler staple build.noindex/Steve.dmg
+  else
+    echo "Let op: niet ondertekend met Developer ID, macOS houdt deze dmg tegen op andere Macs"
+  fi
   echo "Dmg: $PWD/build.noindex/Steve.dmg (zet die bij een release v$VERSIE op github.com/Remy2072/steve)"
 fi
 if [[ "${1:-}" == "--install" ]]; then

@@ -86,6 +86,6 @@ Steve werkt op macOS 15 of nieuwer, op een Mac met Apple silicon.
 
 1. [Download Steve.dmg](https://github.com/Remy2072/steve/releases/latest/download/Steve.dmg).
 2. Open de dmg en sleep Steve naar Apps.
-3. Open Steve. De eerste keer houdt macOS de app tegen, omdat hij niet door Apple is gecontroleerd. Ga naar Systeeminstellingen → Privacy en beveiliging, scrol naar beneden en klik bij Steve op "Open toch".
+3. Open Steve. macOS vraagt de eerste keer of je een app van internet wilt openen; klik op Open.
 
 Steve staat daarna in je menubalk. Steve kijkt zelf of er een nieuwe versie is; die staat dan bovenaan het menu.
