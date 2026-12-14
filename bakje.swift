@@ -1761,7 +1761,6 @@ final class Bakje: NSObject, NSWindowDelegate, NSDraggingDestination,
     var dragChangeCount = 0
     var shookThisDrag = false
     weak var shakeShelf: ShelfController?
-    var realNotch = false
     var restoring = false
     var launchedAtLogin = false
     var statusItem: NSStatusItem?
@@ -2088,14 +2087,12 @@ final class Bakje: NSObject, NSWindowDelegate, NSDraggingDestination,
             let h = screen.safeAreaInsets.top
             notchRect = NSRect(x: left.maxX, y: f.maxY - h, width: right.minX - left.maxX, height: h)
             notchView.notchFill = .black
-            realNotch = true
         } else {
             let h = max(f.maxY - screen.visibleFrame.maxY, 24)
             notchRect = NSRect(x: f.midX - 100, y: f.maxY - h, width: 200, height: h)
             notchView.notchFill = NSColor.black.withAlphaComponent(0.01)
-            realNotch = false
         }
-        notch.ignoresMouseEvents = !realNotch
+        notch.ignoresMouseEvents = true
         notch.setFrame(NotchView.frame(around: notchRect), display: false)
         notchView.notchLocal = notchRect.offsetBy(dx: -notch.frame.minX, dy: -notch.frame.minY)
     }
@@ -2108,11 +2105,11 @@ final class Bakje: NSObject, NSWindowDelegate, NSDraggingDestination,
             shookThisDrag = false
             shake.reset(at: m.x)
             shakeY.reset(at: m.y)
-            notch.ignoresMouseEvents = !realNotch
+            notch.ignoresMouseEvents = true
             return
         }
         if event.type == .leftMouseUp {
-            notch.ignoresMouseEvents = !realNotch
+            notch.ignoresMouseEvents = true
             if let c = shakeShelf {
                 shakeShelf = nil
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self, weak c] in
