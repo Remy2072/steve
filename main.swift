@@ -2893,28 +2893,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let huidig = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
         Task {
             guard let (data, _) = try? await URLSession.shared.data(from: Update.api), let u = Update.parse(data),
-                  Update.nieuwer(u.versie, dan: huidig) else { return }
+                  Update.nieuwer(u.versie, dan: huidig), u.versie != update?.versie, !updating else { return }
             update = u
+            vraagUpdate(u.versie, huidig: huidig)
         }
     }
 
+    func vraagUpdate(_ versie: String, huidig: String) {
+        let alert = NSAlert()
+        alert.messageText = "Steve \(versie) is uit"
+        alert.informativeText = "Je hebt nu \(huidig). Steve installeert de nieuwe versie en start opnieuw."
+        alert.addButton(withTitle: "Bijwerken")
+        alert.addButton(withTitle: "Later")
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn { openUpdate() }
+    }
+
     @objc func zoekUpdate() {
+        guard !updating else { return }
         let huidig = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
         Task {
             let u = try? await URLSession.shared.data(from: Update.api).0
-            let alert = NSAlert()
             if let u = u.flatMap(Update.parse), Update.nieuwer(u.versie, dan: huidig) {
                 update = u
-                alert.messageText = "Steve \(u.versie) is uit"
-                alert.informativeText = "Je hebt nu \(huidig). Steve installeert de nieuwe versie en start opnieuw."
-                alert.addButton(withTitle: "Bijwerken")
-                alert.addButton(withTitle: "Later")
-            } else {
-                alert.messageText = u == nil ? "Kon niet zoeken naar updates" : "Steve is bijgewerkt"
-                alert.informativeText = u == nil ? "Controleer je internetverbinding en probeer het opnieuw." : "Je hebt de nieuwste versie (\(huidig))."
+                return vraagUpdate(u.versie, huidig: huidig)
             }
+            let alert = NSAlert()
+            alert.messageText = u == nil ? "Kon niet zoeken naar updates" : "Je hebt de nieuwste versie!"
+            alert.informativeText = u == nil ? "Controleer je internetverbinding en probeer het opnieuw." : "Steve \(huidig) is momenteel de nieuwste versie."
             NSApp.activate(ignoringOtherApps: true)
-            if alert.runModal() == .alertFirstButtonReturn, update != nil { openUpdate() }
+            alert.runModal()
         }
     }
 
@@ -3079,10 +3087,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(item)
         }
         func sep() { if let last = menu.items.last, !last.isSeparatorItem { menu.addItem(.separator()) } }
-        if let u = update {
-            add(updating ? "Steve wordt bijgewerkt…" : "Bijwerken naar \(u.versie)", #selector(openUpdate))
-            sep()
-        }
         add("Wakker houden", #selector(toggleAwake), on: wakker.on)
         add("Op afstand werken", #selector(toggleRemote), on: remote)
         sep()
@@ -3106,8 +3110,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add("Apple Muziek blokkeren", #selector(toggle(_:)), on: blockMusic, object: "blockMusic")
         sep()
         add("Instellingen", #selector(showInstellingen), key: ",")
+        add(updating ? "Steve wordt bijgewerkt…" : "Zoek naar updates…", #selector(zoekUpdate))
         add("Uitleg", #selector(showUitleg))
-        if update == nil { add("Zoek naar updates…", #selector(zoekUpdate)) }
         add("Stop Steve", #selector(NSApplication.terminate(_:)), key: "q")
         menu.items.last?.target = NSApp
     }

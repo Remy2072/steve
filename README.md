@@ -88,4 +88,4 @@ Steve werkt op macOS 15 of nieuwer, op een Mac met Apple silicon.
 2. Open de dmg en sleep Steve naar Apps.
 3. Open Steve. macOS vraagt de eerste keer of je een app van internet wilt openen; klik op Open.
 
-Steve staat daarna in je menubalk. Steve kijkt zelf of er een nieuwe versie is; dan staat bovenaan het menu "Bijwerken naar …" en werkt Steve zichzelf bij.
+Steve staat daarna in je menubalk. Steve kijkt zelf of er een nieuwe versie is; dan vraagt hij of hij zichzelf mag bijwerken. Met "Zoek naar updates…" in het menu kijk je zelf.
