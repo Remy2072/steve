@@ -2898,6 +2898,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    @objc func zoekUpdate() {
+        let huidig = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+        Task {
+            let u = try? await URLSession.shared.data(from: Update.api).0
+            let alert = NSAlert()
+            if let u = u.flatMap(Update.parse), Update.nieuwer(u.versie, dan: huidig) {
+                update = u
+                alert.messageText = "Steve \(u.versie) is uit"
+                alert.informativeText = "Je hebt nu \(huidig). Steve installeert de nieuwe versie en start opnieuw."
+                alert.addButton(withTitle: "Bijwerken")
+                alert.addButton(withTitle: "Later")
+            } else {
+                alert.messageText = u == nil ? "Kon niet zoeken naar updates" : "Steve is bijgewerkt"
+                alert.informativeText = u == nil ? "Controleer je internetverbinding en probeer het opnieuw." : "Je hebt de nieuwste versie (\(huidig))."
+            }
+            NSApp.activate(ignoringOtherApps: true)
+            if alert.runModal() == .alertFirstButtonReturn, update != nil { openUpdate() }
+        }
+    }
+
     var updating = false
 
     @objc func openUpdate() {
@@ -3087,6 +3107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         sep()
         add("Instellingen", #selector(showInstellingen), key: ",")
         add("Uitleg", #selector(showUitleg))
+        if update == nil { add("Zoek naar updates…", #selector(zoekUpdate)) }
         add("Stop Steve", #selector(NSApplication.terminate(_:)), key: "q")
         menu.items.last?.target = NSApp
     }
