@@ -1029,7 +1029,7 @@ struct Lijst<Content: View>: View {
 
 @MainActor
 final class Instellingen: ObservableObject {
-    nonisolated static let dev: Set<String> = ["Op afstand werken", "Devservers", "Git overzicht", "Claude sessies"]
+    nonisolated static let dev: Set<String> = ["Op afstand werken", "Devservers", "Claude sessies"]
     @Published var uit: Set<String>
     @Published var weergave = UserDefaults.standard.string(forKey: "weergave") ?? "Systeem" {
         didSet {
@@ -1116,7 +1116,6 @@ struct UitlegPanel: View {
         ("iphone", "Op afstand werken", "Wakker houden plus de Claude-app en Tailscale, om vanaf je telefoon verder te werken. Uit stopt alleen wat Steve erbij aanzette."),
         ("tray", "Bakje", "Sleep bestanden naar de notch of het icoon van Steve, of schud tijdens het slepen. Klik op het stapeltje voor raster of lijst, spatie toont Quick Look. Sleep ze er later uit; gesloten bakjes staan in het menu."),
         ("server.rack", "Devservers", "Welke lokale servers draaien, met openen en stoppen."),
-        ("arrow.triangle.branch", "Git overzicht", "Projecten met wijzigingen die nog niet gecommit of gepusht zijn, of die achterlopen op GitHub, met een knop om bij te werken en een knop naar VS Code."),
         ("terminal", "Claude sessies", "Welke Claude Code-sessies er draaien, met hun titel, in welk project en hoe lang al, met een stopknop."),
         ("eyedropper", "Kleur kiezen ⌃⌘C", "Pak een kleur van je scherm, hij staat meteen op je klembord. In het Kleurenvenster zie je kleurwaarden, contrast en je laatste kleuren."),
         ("speedometer", "Internetsnelheid testen", "Meet download, upload en ping."),
@@ -1151,250 +1150,6 @@ struct UitlegPanel: View {
                         }
                     }
                 }
-            }
-        }
-        .font(Brand.font(13))
-        .foregroundStyle(Brand.tekst)
-        .padding(16)
-        .frame(width: 380)
-    }
-}
-
-struct Repo: Identifiable, Hashable {
-    let path: String
-    let branch: String
-    let upstream: Bool
-    let ahead: Int
-    var behind = 0
-    let changed: Int
-    var id: String { path }
-    var name: String { URL(filePath: path).pathComponents.suffix(2).joined(separator: "/") }
-    var summary: String {
-        var parts: [String] = []
-        if changed > 0 { parts.append("\(changed) gewijzigd") }
-        if ahead > 0 { parts.append("\(ahead) niet gepusht") }
-        if behind > 0 { parts.append("\(behind) achter") }
-        if !upstream { parts.append("geen remote") }
-        return parts.joined(separator: " · ")
-    }
-}
-
-extension Array {
-    func parallelMap<T>(_ work: (Element) -> T) -> [T] {
-        var out = [T?](repeating: nil, count: count)
-        let lock = NSLock()
-        DispatchQueue.concurrentPerform(iterations: count) { i in
-            let r = work(self[i])
-            lock.withLock { out[i] = r }
-        }
-        return out.map { $0! }
-    }
-}
-
-enum Git {
-    static var roots: [String] {
-        UserDefaults.standard.stringArray(forKey: "gitMappen")
-            ?? ["Documents/Projecten", "Documents/RMD Innovations"].map { NSHomeDirectory() + "/" + $0 }.filter { FileManager.default.fileExists(atPath: $0) }
-    }
-    static let skip: Set<String> = ["node_modules", "Archive", ".Trash", "vendor", "build.noindex"]
-
-    static func parse(_ path: String, _ status: String) -> Repo {
-        let lines = status.split(separator: "\n")
-        let head = lines.first { $0.hasPrefix("## ") }.map { String($0.dropFirst(3)) } ?? ""
-        let branch = head.hasPrefix("No commits yet on ") ? String(head.dropFirst(18))
-            : String(head.split(separator: " ").first ?? "").components(separatedBy: "...")[0]
-        func count(_ word: String) -> Int { head.range(of: word + " ").flatMap { Int(head[$0.upperBound...].prefix { $0.isNumber }) } ?? 0 }
-        return Repo(path: path, branch: branch, upstream: head.contains("..."), ahead: count("ahead"), behind: count("behind"),
-                    changed: lines.filter { !$0.hasPrefix("## ") }.count)
-    }
-
-    static func find() -> [String] {
-        var found: [String] = []
-        func walk(_ dir: String, _ depth: Int) {
-            let fm = FileManager.default
-            if fm.fileExists(atPath: dir + "/.git") { return found.append(dir) }
-            guard depth < 5, let items = try? fm.contentsOfDirectory(atPath: dir) else { return }
-            for i in items where !i.hasPrefix(".") && !skip.contains(i) {
-                var isDir: ObjCBool = false
-                if fm.fileExists(atPath: dir + "/" + i, isDirectory: &isDir), isDir.boolValue { walk(dir + "/" + i, depth + 1) }
-            }
-        }
-        roots.forEach { walk($0, 0) }
-        return found
-    }
-
-    static func git(_ dir: String, _ args: [String], timeout: Double = 30) -> (ok: Bool, out: String) {
-        let p = Process()
-        p.executableURL = URL(filePath: "/usr/bin/git")
-        p.arguments = ["-C", dir] + args
-        p.environment = ProcessInfo.processInfo.environment.merging(
-            ["GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0", "GIT_SSH_COMMAND": "ssh -o BatchMode=yes -o ConnectTimeout=8"]) { $1 }
-        let out = Pipe()
-        p.standardOutput = out
-        p.standardError = FileHandle.nullDevice
-        guard (try? p.run()) != nil else { return (false, "") }
-        DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { if p.isRunning { p.terminate() } }
-        let data = out.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
-        return (p.terminationStatus == 0, String(decoding: data, as: UTF8.self))
-    }
-
-    static func status(_ dirs: [String]) -> [Repo] {
-        dirs.parallelMap { d in
-            let r = git(d, ["-c", "core.fsmonitor=false", "status", "--porcelain=v1", "--branch"])
-            return r.ok ? parse(d, r.out) : nil
-        }.compactMap { $0 }
-    }
-
-    static func visible(_ repos: [Repo]) -> [Repo] {
-        repos.filter { $0.changed > 0 || $0.ahead > 0 || $0.behind > 0 || !$0.upstream }
-            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-    }
-}
-
-@MainActor
-final class GitModel: ObservableObject {
-    @Published private(set) var repos: [Repo] = []
-    @Published private var scans = 0
-    @Published private var fetches = 0
-    @Published private(set) var message: String?
-    @Published private(set) var pulling = false
-    var scanning: Bool { scans > 0 }
-    var fetching: Bool { fetches > 0 }
-    private var lastFetch = Date.distantPast
-
-    func refresh(force: Bool = false) {
-        scans += 1
-        message = nil
-        let fetch = force || Date().timeIntervalSince(lastFetch) > 300
-        if fetch {
-            fetches += 1
-            lastFetch = Date()
-        }
-        Task.detached { [weak self] in
-            let dirs = Git.find()
-            let all = Git.status(dirs)
-            await self?.done(Git.visible(all), fetched: false)
-            guard fetch else { return }
-            let remote = all.filter(\.upstream).map(\.path)
-            _ = remote.parallelMap { Git.git($0, ["fetch", "--quiet"]) }
-            await self?.done(Git.visible(Git.status(dirs)), fetched: true)
-        }
-    }
-
-    private func done(_ found: [Repo], fetched: Bool) {
-        repos = found
-        if fetched { fetches -= 1 } else { scans -= 1 }
-    }
-
-    func pull(_ rs: [Repo]) {
-        message = nil
-        pulling = true
-        Task.detached { [weak self] in
-            let failed = rs.parallelMap { Git.git($0.path, ["pull", "--ff-only", "--quiet"], timeout: 60).ok ? nil : $0.name }.compactMap { $0 }
-            await self?.pulled(failed)
-        }
-    }
-
-    private func pulled(_ failed: [String]) {
-        pulling = false
-        if !failed.isEmpty { message = "\(failed.joined(separator: ", ")) bijwerken lukte niet. Commit of push eerst je eigen werk, of los het op in VS Code." }
-        let keep = message
-        refresh()
-        message = keep
-    }
-
-    func kies() {
-        let p = NSOpenPanel()
-        p.canChooseDirectories = true
-        p.canChooseFiles = false
-        p.allowsMultipleSelection = true
-        p.prompt = "Kies"
-        p.message = "Kies de mappen waar je projecten in staan. Steve kijkt daar tot 5 mappen diep."
-        p.directoryURL = URL(filePath: NSHomeDirectory() + "/Documents")
-        guard p.runModal() == .OK else { return }
-        UserDefaults.standard.set(p.urls.map(\.path), forKey: "gitMappen")
-        refresh(force: true)
-    }
-
-    func open(_ r: Repo) {
-        let config = NSWorkspace.OpenConfiguration()
-        guard let code = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.microsoft.VSCode") else {
-            NSWorkspace.shared.open(URL(filePath: r.path))
-            return
-        }
-        NSWorkspace.shared.open([URL(filePath: r.path)], withApplicationAt: code, configuration: config)
-    }
-}
-
-struct GitPanel: View {
-    @ObservedObject var model: GitModel
-    let close: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                SluitKnop(close: close)
-                Text("Git overzicht")
-                if model.scanning || model.fetching || model.pulling { ProgressView().controlSize(.small) }
-                if model.fetching { Text("Ophalen…").foregroundStyle(Brand.tekstZacht).lineLimit(1) }
-                else if model.pulling { Text("Bijwerken…").foregroundStyle(Brand.tekstZacht).lineLimit(1) }
-                Spacer()
-                Button { model.kies() } label: { Image(systemName: "folder").fontWeight(.semibold) }
-                    .buttonStyle(Knop(round: true))
-                    .help("Mappen kiezen. Nu: " + Git.roots.map { URL(filePath: $0).lastPathComponent }.joined(separator: ", "))
-                if model.repos.contains(where: { $0.behind > 0 }) {
-                    Button { model.pull(model.repos.filter { $0.behind > 0 }) } label: { Image(systemName: "arrow.down").fontWeight(.semibold) }
-                        .buttonStyle(Knop(round: true))
-                        .help("Alles bijwerken met wat er op GitHub staat")
-                        .disabled(model.pulling || model.fetching)
-                }
-                Button { model.refresh(force: true) } label: { Image(systemName: "arrow.clockwise").fontWeight(.semibold) }
-                    .buttonStyle(Knop(round: true))
-                    .help("Opnieuw kijken")
-                    .disabled(model.scanning)
-            }
-            if Git.roots.isEmpty {
-                VStack(spacing: 10) {
-                    Text("Kies eerst de map waar je projecten in staan.").foregroundStyle(Brand.tekstZacht)
-                    Button("Mappen kiezen") { model.kies() }.buttonStyle(Knop())
-                }
-                .frame(maxWidth: .infinity, minHeight: 60)
-                .surface()
-            } else if model.repos.isEmpty {
-                Text(model.scanning ? "Projecten bekijken…" : "Alles is gecommit en gepusht.").foregroundStyle(Brand.tekstZacht)
-                    .frame(maxWidth: .infinity, minHeight: 60)
-                    .surface()
-            } else {
-                Lijst {
-                    VStack(alignment: .leading, spacing: 10) {
-                        ForEach(model.repos) { r in
-                            HStack(spacing: 10) {
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(r.name).lineLimit(1).truncationMode(.middle)
-                                    HStack(spacing: 0) {
-                                        Text(r.branch).lineLimit(1)
-                                        if !r.summary.isEmpty { Text(" · " + r.summary).lineLimit(1).layoutPriority(1) }
-                                    }
-                                    .foregroundStyle(Brand.tekstZacht)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .help([r.name, r.branch, r.summary].filter { !$0.isEmpty }.joined(separator: " · "))
-                                if r.behind > 0 {
-                                    Button { model.pull([r]) } label: { Image(systemName: "arrow.down").fontWeight(.semibold) }
-                                        .buttonStyle(Knop(round: true))
-                                        .help("Bijwerken met wat er op GitHub staat")
-                                }
-                                Button { model.open(r) } label: { Image(systemName: "chevron.left.forwardslash.chevron.right").fontWeight(.semibold) }
-                                    .buttonStyle(Knop(round: true))
-                                    .help("Open in VS Code")
-                            }
-                        }
-                    }
-                }
-            }
-            if let m = model.message {
-                Text(m).foregroundStyle(Brand.tekstZacht).fixedSize(horizontal: false, vertical: true)
             }
         }
         .font(Brand.font(13))
@@ -2661,8 +2416,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     lazy var instellingenPanel = makePanel { close in InstellingenPanel(model: self.instellingen, zet: { self.zet($0, $1) }, close: close) }
     let claude = ClaudeModel()
     lazy var claudePanel = makePanel { close in ClaudePanel(model: self.claude, close: { self.claude.stop(); close() }) }
-    let git = GitModel()
-    lazy var gitPanel = makePanel { close in GitPanel(model: self.git, close: close) }
     lazy var devPanel = makePanel { close in DevPanel(model: self.dev, close: { self.dev.stop(); close() }) }
     let volumes = VolumeModel()
     let bakje = Bakje()
@@ -3041,11 +2794,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         show(claudePanel)
     }
 
-    @objc func showGit() {
-        git.refresh()
-        show(gitPanel)
-    }
-
     @objc func showDev() {
         dev.start()
         show(devPanel)
@@ -3093,7 +2841,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if bakje.on { bakje.addItems(to: menu) }
         sep()
         add("Devservers", #selector(showDev))
-        add("Git overzicht", #selector(showGit))
         add("Claude sessies", #selector(showClaude))
         sep()
         add("Kleur kiezen", #selector(pickColor), key: "c", mods: [.control, .command], als: "Kleur kiezen ⌃⌘C")
@@ -3185,22 +2932,9 @@ if CommandLine.arguments.contains("--selftest") {
     let more = Claude.parse("  10 01:00 0.0 claude\n  11 01:00 0.0 claude --resume=b\n  12 01:00 0.0 node /opt/homebrew/bin/claude\n"
                             + "  13 01:00 0.0 vim /Users/x/notes/claude\n  14 01:00 0.0 less /tmp/claude\n")
     precondition(more.map(\.pid) == [10, 11, 12] && more[1].sessie == "b", "bare claude counts, editors on a file called claude do not")
-    let g6 = Git.parse("/a/b", "## release/1.2...origin/release/1.2\n")
-    precondition(g6.branch == "release/1.2" && g6.upstream, "branch with a dot")
-    precondition([3, 1, 2].parallelMap { $0 * 10 } == [30, 10, 20] && [Int]().parallelMap { $0 }.isEmpty, "parallel map keeps order")
     precondition(DevModel.cwd(getpid()) == FileManager.default.currentDirectoryPath && DevModel.cwd(-1) == nil, "cwd via libproc")
     precondition(DevModel.commands(" 123 node /x/vite dev\n4567 hugo server -p 1314\n") == [123: "node /x/vite dev", 4567: "hugo server -p 1314"], "ps per pid")
     precondition(DevModel.isDev("python3.12") && DevModel.isDev("Python") && DevModel.parse("p0\ncnode\nn*:3000\n").isEmpty, "python versions, never pid 0")
-    let g1 = Git.parse("/a/Hugo/site", "## main...origin/main [ahead 2]\n M x\n?? y\n")
-    precondition(g1.branch == "main" && g1.upstream && g1.ahead == 2 && g1.changed == 2 && g1.name == "Hugo/site", "git ahead and changes")
-    let g2 = Git.parse("/a/b", "## feature/x\n")
-    precondition(g2.branch == "feature/x" && !g2.upstream && g2.ahead == 0 && g2.changed == 0 && g2.summary == "geen remote", "git no upstream")
-    let g3 = Git.parse("/a/b", "## No commits yet on main\n?? a\n")
-    precondition(g3.branch == "main" && g3.changed == 1, "git no commits")
-    let g4 = Git.parse("/a/b", "## main...origin/main [behind 3]\n")
-    precondition(g4.ahead == 0 && g4.behind == 3 && g4.summary == "3 achter", "behind")
-    let g5 = Git.parse("/a/b", "## main...origin/main [ahead 1, behind 12]\n")
-    precondition(g5.ahead == 1 && g5.behind == 12 && Git.visible([g5, g2]).count == 2, "ahead and behind")
     precondition(Plain.shouldStrip(["public.rtf", "public.utf8-plain-text"]), "rich text with a string gets stripped")
     precondition(!Plain.shouldStrip(["public.utf8-plain-text"]), "plain text is left alone")
     precondition(!Plain.shouldStrip(["public.rtf"]), "rich text without a plain string is left alone")

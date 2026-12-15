@@ -38,12 +38,6 @@ Bakje was eerst een losse app; die kun je weggooien, Steve neemt je bakjes over.
 
 Zie welke lokale servers en Claude Code-sessies er draaien, in welk project en hoe lang al. Openen in de browser of stoppen kan met één klik.
 
-### Git overzicht
-
-![Het venster Git overzicht met vijf projecten](docs/git.png)
-
-Projecten met werk dat nog niet gecommit of gepusht is, of die achterlopen op GitHub. Bijwerken en openen in VS Code kan vanuit het venster.
-
 ### Kleur kiezen
 
 ![Het Kleurenvenster met schuifjes en met contrast](docs/kleur.png)
