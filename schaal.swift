@@ -106,8 +106,7 @@ final class Scherp {
 
     func kies(_ fysiek: CGDirectDisplayID, _ p: Int?) {
         let k = Self.sleutel(fysiek)
-        keuze[k] = p
-        guard let p else { actief[k] = nil; return }
+        guard let p else { keuze[k] = nil; actief[k] = nil; return }
         if let v = actief[k] { spiegel(v, fysiek, p, hoofd: CGDisplayIsMain(v.displayID) != 0) } else { maak(fysiek, p) }
     }
 
@@ -148,27 +147,28 @@ final class Scherp {
     private func spiegel(_ v: CGVirtualDisplay, _ fysiek: CGDirectDisplayID, _ p: Int, hoofd: Bool, poging: Int = 0) {
         let k = Self.sleutel(fysiek)
         guard actief[k] === v, let native = Schaal.native(fysiek) else { return }
-        let m = Self.maat(native.w, native.h, p)
-        guard let mode = Schaal.standen(v.displayID).first(where: { $0.hidpi && $0.w == m.w && $0.h == m.h })?.mode else {
-            if poging < 20 {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self.spiegel(v, fysiek, p, hoofd: hoofd, poging: poging + 1) }
-            } else {
-                actief[k] = nil
-                NSSound.beep()
-            }
-            return
-        }
-        var c: CGDisplayConfigRef?
-        guard CGBeginDisplayConfiguration(&c) == .success else { return }
-        let plek = CGDisplayBounds(fysiek).origin
-        CGConfigureDisplayOrigin(c, v.displayID, Int32(plek.x), Int32(plek.y))
-        CGConfigureDisplayWithDisplayMode(c, v.displayID, mode, nil)
-        CGConfigureDisplayMirrorOfDisplay(c, fysiek, v.displayID)
-        guard CGCompleteDisplayConfiguration(c, .forSession) == .success else {
+        guard poging < 24 else {
+            keuze[k] = nil
             actief[k] = nil
             return NSSound.beep()
         }
-        if hoofd { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { Self.maakHoofd(v.displayID) } }
+        let m = Self.maat(native.w, native.h, p)
+        if CGDisplayMirrorsDisplay(fysiek) == v.displayID, let nu = CGDisplayCopyDisplayMode(v.displayID), nu.width == m.w, nu.height == m.h {
+            keuze[k] = p
+            if hoofd { Self.maakHoofd(v.displayID) }
+            return
+        }
+        if poging % 4 == 0, let mode = Schaal.standen(v.displayID).first(where: { $0.hidpi && $0.w == m.w && $0.h == m.h })?.mode {
+            var c: CGDisplayConfigRef?
+            if CGBeginDisplayConfiguration(&c) == .success {
+                let plek = CGDisplayBounds(fysiek).origin
+                CGConfigureDisplayOrigin(c, v.displayID, Int32(plek.x), Int32(plek.y))
+                CGConfigureDisplayWithDisplayMode(c, v.displayID, mode, nil)
+                CGConfigureDisplayMirrorOfDisplay(c, fysiek, v.displayID)
+                CGCompleteDisplayConfiguration(c, .forSession)
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self.spiegel(v, fysiek, p, hoofd: hoofd, poging: poging + 1) }
     }
 
     static func maakHoofd(_ id: CGDirectDisplayID) {
