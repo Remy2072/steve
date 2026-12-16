@@ -1109,6 +1109,60 @@ struct InstellingenPanel: View {
     }
 }
 
+final class UpdateModel: ObservableObject {
+    enum Stand { case vraag, bezig, fout }
+    @Published var versie = ""
+    @Published var huidig = ""
+    @Published var stand = Stand.vraag
+    @Published var voortgang = 0.0
+}
+
+struct UpdatePanel: View {
+    @ObservedObject var model: UpdateModel
+    let bijwerken: () -> Void
+    let download: () -> Void
+    let close: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                SluitKnop(close: close).disabled(model.stand == .bezig)
+                Text("Steve \(model.versie) is uit")
+            }
+            switch model.stand {
+            case .vraag:
+                Text("Je hebt nu \(model.huidig). Steve installeert de nieuwe versie en start opnieuw.")
+                    .foregroundStyle(Brand.tekstZacht).fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Spacer()
+                    Button("Later", action: close).buttonStyle(Knop())
+                    Button("Bijwerken", action: bijwerken).buttonStyle(Knop(fill: Brand.lime, hover: Brand.limeHover)).keyboardShortcut(.defaultAction)
+                }
+            case .bezig:
+                VStack(alignment: .leading, spacing: 8) {
+                    Capsule().fill(Brand.knopZacht).frame(height: 6)
+                        .overlay(alignment: .leading) {
+                            GeometryReader { g in Capsule().fill(Brand.aan).frame(width: g.size.width * model.voortgang) }
+                        }
+                    Text(model.voortgang < 1 ? "Steve wordt bijgewerkt… \(Int(model.voortgang * 100))%" : "Steve start opnieuw…")
+                        .foregroundStyle(Brand.tekstZacht).monospacedDigit()
+                }
+            case .fout:
+                Text("Bijwerken lukte niet. Download de nieuwe versie en zet hem in Programma's.")
+                    .foregroundStyle(Brand.tekstZacht).fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Spacer()
+                    Button("Download", action: download).buttonStyle(Knop(fill: Brand.lime, hover: Brand.limeHover)).keyboardShortcut(.defaultAction)
+                }
+            }
+        }
+        .font(Brand.font(13))
+        .foregroundStyle(Brand.tekst)
+        .padding(16)
+        .frame(width: 340, alignment: .leading)
+    }
+}
+
 struct UitlegPanel: View {
     let close: () -> Void
     static let items: [(String, String, String)] = [
@@ -2341,17 +2395,27 @@ nonisolated enum Update {
     struct Mislukt: Error {}
 
     /// Haalt de nieuwste dmg op en vervangt deze app ermee, maar alleen als die app door ons team is ondertekend en nieuwer is.
-    static func install(over app: URL, huidig: String) async throws {
+    final class Voortgang: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+        let melding: @Sendable (Double) -> Void
+        var kijker: NSKeyValueObservation?
+        init(_ melding: @escaping @Sendable (Double) -> Void) { self.melding = melding }
+        func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+            kijker = task.progress.observe(\.fractionCompleted) { [melding] p, _ in melding(p.fractionCompleted * 0.9) }
+        }
+    }
+
+    static func install(over app: URL, huidig: String, voortgang: @escaping @Sendable (Double) -> Void = { _ in }) async throws {
         let fm = FileManager.default
         let dir = fm.temporaryDirectory.appendingPathComponent("steve-update-\(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: dir) }
-        let (tmp, response) = try await URLSession.shared.download(from: download)
+        let (tmp, response) = try await URLSession.shared.download(for: URLRequest(url: download), delegate: Voortgang(voortgang))
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Mislukt() }
         let dmg = dir.appendingPathComponent("Steve.dmg"), mount = dir.appendingPathComponent("mnt", isDirectory: true)
         try fm.moveItem(at: tmp, to: dmg)
         guard run("/usr/bin/hdiutil", ["attach", dmg.path, "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mount.path]) else { throw Mislukt() }
         defer { _ = run("/usr/bin/hdiutil", ["detach", mount.path, "-force"]) }
+        voortgang(0.93)
         let nieuw = mount.appendingPathComponent("Steve.app")
         guard run("/usr/bin/codesign", ["--verify", "--deep", "--strict",
                                         "-R", "=anchor apple generic and certificate leaf[subject.OU] = \"\(team)\"", nieuw.path]),
@@ -2359,8 +2423,10 @@ nonisolated enum Update {
               nieuwer(versie, dan: huidig) else { throw Mislukt() }
         let staging = app.deletingLastPathComponent().appendingPathComponent(".Steve-update.app")
         try? fm.removeItem(at: staging)
+        voortgang(0.96)
         guard run("/usr/bin/ditto", [nieuw.path, staging.path]) else { throw Mislukt() }
         _ = try fm.replaceItemAt(app, withItemAt: staging)
+        voortgang(1)
     }
 
     /// Start de app opnieuw zodra dit proces weg is.
@@ -2420,6 +2486,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     lazy var devPanel = makePanel { close in DevPanel(model: self.dev, close: { self.dev.stop(); close() }) }
     let volumes = VolumeModel()
     let scherp = Scherp()
+    let updateModel = UpdateModel()
+    lazy var updatePanel = {
+        let p = makePanel { close in
+            UpdatePanel(model: self.updateModel, bijwerken: { self.openUpdate() },
+                        download: { NSWorkspace.shared.open(Update.download); close() }, close: close)
+        }
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        return p
+    }()
     let bakje = Bakje()
     lazy var volumePanel = makePanel { close in VolumePanel(model: self.volumes, close: { self.volumes.panelOpen = false; close() }) }
     lazy var schoonmaakPanel = makePanel(draggable: false) { close in SchoonmaakPanel(model: self.schoonmaak, close: { self.schoonmaak.stop(); close() }) }
@@ -2491,7 +2566,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.submenu = sub
         app.addItem(item)
         NSApp.mainMenu = app
-        checkUpdate()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.checkUpdate() }
         Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { _ in MainActor.assumeIsolated { self.checkUpdate() } }
 
         updateStrip()
@@ -2657,13 +2732,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func vraagUpdate(_ versie: String, huidig: String) {
-        let alert = NSAlert()
-        alert.messageText = "Steve \(versie) is uit"
-        alert.informativeText = "Je hebt nu \(huidig). Steve installeert de nieuwe versie en start opnieuw."
-        alert.addButton(withTitle: "Bijwerken")
-        alert.addButton(withTitle: "Later")
-        NSApp.activate(ignoringOtherApps: true)
-        if alert.runModal() == .alertFirstButtonReturn { openUpdate() }
+        updateModel.versie = versie
+        updateModel.huidig = huidig
+        updateModel.stand = .vraag
+        show(updatePanel)
     }
 
     @objc func zoekUpdate() {
@@ -2688,17 +2760,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func openUpdate() {
         guard !updating else { return }
         updating = true
+        updateModel.stand = .bezig
+        updateModel.voortgang = 0
         let huidig = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
         let app = Bundle.main.bundleURL
         Task {
             do {
-                try await Update.install(over: app, huidig: huidig)
+                try await Update.install(over: app, huidig: huidig) { p in
+                    Task { @MainActor in self.updateModel.voortgang = max(self.updateModel.voortgang, p) }
+                }
                 Update.relaunch(app)
                 NSApp.terminate(nil)
             } catch {
-                // lukt het niet (geen schrijfrechten, andere handtekening), dan ouderwets via de dmg
                 updating = false
-                NSWorkspace.shared.open(Update.download)
+                updateModel.stand = .fout
             }
         }
     }
