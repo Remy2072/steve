@@ -1120,6 +1120,7 @@ struct UitlegPanel: View {
         ("eyedropper", "Kleur kiezen ⌃⌘C", "Pak een kleur van je scherm, hij staat meteen op je klembord. In het Kleurenvenster zie je kleurwaarden, contrast en je laatste kleuren."),
         ("speedometer", "Internetsnelheid testen", "Meet download, upload en ping."),
         ("slider.horizontal.3", "Volume per app", "Elke app een eigen volume, en het hoofdvolume. Openen met ⌃⌘V."),
+        ("display", "Schaal", "Kies per extern scherm hoe groot alles is, zoals 100% of 125% in Windows. HiDPI-standen blijven scherp."),
         ("keyboard", "Toetsenbord schoonmaken", "Zet je toetsen uit tot je op Klaar klikt."),
         ("trash", "Apps verwijderen", "Sleep een app erin; Steve vindt de restjes en gooit alles in de prullenmand."),
         ("textformat", "Opmaak weghalen bij kopiëren", "Gekopieerde tekst plak je zonder opmaak."),
@@ -2392,6 +2393,71 @@ nonisolated enum Update {
 @MainActor var hotKeyActions: [UInt32: () -> Void] = [:]
 
 @MainActor
+enum Schaal {
+    struct Stand { let mode: CGDisplayMode; let w: Int; let h: Int; let hidpi: Bool }
+
+    nonisolated static func procent(_ breed: Int, native: Int) -> Int { Int((Double(native) / Double(breed) * 100).rounded()) }
+
+    nonisolated static func zelfdeVorm(_ a: (w: Int, h: Int), _ b: (w: Int, h: Int)) -> Bool {
+        abs(Double(a.w) / Double(a.h) - Double(b.w) / Double(b.h)) < 0.05
+    }
+
+    static func externe() -> [CGDirectDisplayID] {
+        var ids = [CGDirectDisplayID](repeating: 0, count: 16)
+        var n: UInt32 = 0
+        CGGetActiveDisplayList(16, &ids, &n)
+        return ids.prefix(Int(n)).filter { CGDisplayIsBuiltin($0) == 0 && CGDisplayMirrorsDisplay($0) == kCGNullDirectDisplay }
+    }
+
+    static func naam(_ id: CGDirectDisplayID) -> String {
+        NSScreen.screens.first { ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == id }?
+            .localizedName ?? "Scherm"
+    }
+
+    static func standen(_ id: CGDirectDisplayID) -> [Stand] {
+        let opties = [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary
+        let hz = CGDisplayCopyDisplayMode(id)?.refreshRate ?? 0
+        var gezien = Set<String>()
+        // HiDPI eerst, zodat de wazige stand met dezelfde maat wegvalt
+        return (CGDisplayCopyAllDisplayModes(id, opties) as? [CGDisplayMode] ?? [])
+            .filter { $0.isUsableForDesktopGUI() && $0.refreshRate == hz }
+            .map { Stand(mode: $0, w: $0.width, h: $0.height, hidpi: $0.pixelWidth > $0.width) }
+            .sorted { ($0.w, $0.h, $0.hidpi ? 1 : 0) > ($1.w, $1.h, $1.hidpi ? 1 : 0) }
+            .filter { gezien.insert("\($0.w)x\($0.h)").inserted }
+    }
+
+    static func menuItem(_ target: AnyObject, _ action: Selector) -> NSMenuItem? {
+        let ids = externe()
+        guard !ids.isEmpty else { return nil }
+        let sub = NSMenu()
+        for id in ids {
+            if ids.count > 1 { sub.addItem(.sectionHeader(title: naam(id))) }
+            let nu = CGDisplayCopyDisplayMode(id)
+            let lijst = standen(id)
+            let native = lijst.filter { !$0.hidpi }.max { $0.w < $1.w }
+            for s in lijst where native.map({ zelfdeVorm((s.w, s.h), ($0.w, $0.h)) }) ?? true {
+                let item = NSMenuItem(title: "\(procent(s.w, native: native?.w ?? s.w))%   \(s.w) × \(s.h)\(s.hidpi ? "  HiDPI" : "")",
+                                      action: action, keyEquivalent: "")
+                item.target = target
+                item.representedObject = (id, s.mode)
+                item.state = nu?.width == s.w && nu?.height == s.h ? .on : .off
+                sub.addItem(item)
+            }
+        }
+        let item = NSMenuItem(title: ids.count == 1 ? "Schaal \(naam(ids[0]))" : "Schaal", action: nil, keyEquivalent: "")
+        item.submenu = sub
+        return item
+    }
+
+    static func zet(_ id: CGDirectDisplayID, _ mode: CGDisplayMode) {
+        var c: CGDisplayConfigRef?
+        guard CGBeginDisplayConfiguration(&c) == .success else { return NSSound.beep() }
+        CGConfigureDisplayWithDisplayMode(c, id, mode, nil)
+        if CGCompleteDisplayConfiguration(c, .permanently) != .success { NSSound.beep() }
+    }
+}
+
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     let menu = NSMenu()
@@ -2803,6 +2869,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc func showUitleg() { show(uitlegPanel) }
 
+    @objc func zetSchaal(_ item: NSMenuItem) {
+        guard let (id, mode) = item.representedObject as? (CGDirectDisplayID, CGDisplayMode) else { return }
+        Schaal.zet(id, mode)
+    }
+
     @objc func showVolumes() {
         volumes.open()
         show(volumePanel)
@@ -2852,6 +2923,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add("Volume per app", #selector(showVolumes), key: "v", mods: [.control, .command])
         add("Toetsenbord schoonmaken", #selector(cleanKeyboard))
         add("Apps verwijderen", #selector(removeApp))
+        sep()
+        if aan("Schaal"), let schaal = Schaal.menuItem(self, #selector(zetSchaal(_:))) { menu.addItem(schaal) }
         sep()
         add("Opmaak weghalen bij kopiëren", #selector(toggle(_:)), on: stripOn, object: "stripFormatting")
         add("Apple Muziek blokkeren", #selector(toggle(_:)), on: blockMusic, object: "blockMusic")
@@ -2927,6 +3000,8 @@ if CommandLine.arguments.contains("--selftest") {
     precondition(Update.parse(Data(#"{"tag_name":"v1.2","html_url":"https://github.com/x/steve/releases/tag/v1.2"}"#.utf8))?.versie == "1.2", "update parse")
     precondition(Update.parse(Data(#"{"tag_name":"v1.2","html_url":"file:///Applications/Calculator.app"}"#.utf8)) == nil
                  && Update.parse(Data(#"{"tag_name":"v1.2","html_url":"https://example.com/x"}"#.utf8)) == nil, "update only opens github.com")
+    precondition(Schaal.procent(2048, native: 2560) == 125 && Schaal.procent(1920, native: 3840) == 200 && Schaal.procent(2560, native: 2560) == 100
+                 && Schaal.zelfdeVorm((1720, 720), (3440, 1440)) && !Schaal.zelfdeVorm((1600, 1200), (3440, 1440)), "schaal")
     precondition(Instellingen.dev.allSatisfy { d in UitlegPanel.items.contains { $0.1 == d } }, "dev namen")
     precondition(found.map(\.pid) == [4384, 61753] && found[0].bron == "VS Code" && found[1].bron == "Claude-app" && found[0].cpu == 0.4, "claude ps parse")
     let more = Claude.parse("  10 01:00 0.0 claude\n  11 01:00 0.0 claude --resume=b\n  12 01:00 0.0 node /opt/homebrew/bin/claude\n"
