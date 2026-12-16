@@ -1964,7 +1964,8 @@ final class Bakje: NSObject, NSWindowDelegate, NSDraggingDestination,
     var monitor: Any?
     var herstelIcoon: () -> Void = {}
     var on: Bool { monitor != nil }
-    let screenshotQuery = NSMetadataQuery()
+    var screenshotWatch: DispatchSourceFileSystemObject?
+    var screenshotSeen: Set<String> = []
     weak var screenshotShelf: ShelfController?
 
     func checkLogin() {
@@ -2000,24 +2001,42 @@ final class Bakje: NSObject, NSWindowDelegate, NSDraggingDestination,
 
         restore()
         launchedAtLogin = false
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(screenshotsAdded), name: .NSMetadataQueryDidUpdate, object: screenshotQuery)
         watchScreenshots()
     }
 
-    func watchScreenshots() {
-        screenshotQuery.stop()
-        guard on, UserDefaults.standard.bool(forKey: "screenshots") else { return }
-        screenshotQuery.predicate = NSPredicate(format: "kMDItemIsScreenCapture == 1 AND kMDItemFSCreationDate > %@", Date() as NSDate)
-        screenshotQuery.searchScopes = [NSMetadataQueryUserHomeScope]
-        screenshotQuery.start()
+    static func screenshotFolder() -> URL {
+        let location = CFPreferencesCopyAppValue("location" as CFString, "com.apple.screencapture" as CFString) as? String
+        return location.map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath, isDirectory: true) }
+            ?? FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask)[0]
     }
 
-    @objc func screenshotsAdded(_ note: Notification) {
-        let items = note.userInfo?[NSMetadataQueryUpdateAddedItemsKey] as? [NSMetadataItem] ?? []
-        let urls = items.compactMap { $0.value(forAttribute: NSMetadataItemPathKey) as? String }
-            .filter { !$0.hasPrefix(Store.received.path) }.map { path -> URL in
-            let url = URL(fileURLWithPath: path)
+    static func visibleFiles(in folder: URL) -> [String] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).filter { !$0.hasPrefix(".") }
+    }
+
+    // Watches the folder itself: Spotlight hides Desktop files from apps without Desktop access, and never asks for it
+    func watchScreenshots() {
+        screenshotWatch?.cancel()
+        screenshotWatch = nil
+        guard on, UserDefaults.standard.bool(forKey: "screenshots") else { return }
+        let folder = Self.screenshotFolder()
+        screenshotSeen = Set(Self.visibleFiles(in: folder))
+        let fd = Darwin.open(folder.path, O_EVTONLY)
+        guard fd >= 0 else { return }
+        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: .write, queue: .main)
+        source.setEventHandler { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { MainActor.assumeIsolated { self?.screenshotsAdded(in: folder) } }
+        }
+        source.setCancelHandler { close(fd) }
+        source.resume()
+        screenshotWatch = source
+    }
+
+    func screenshotsAdded(in folder: URL) {
+        let new = Self.visibleFiles(in: folder).filter { !screenshotSeen.contains($0) }.map { folder.appendingPathComponent($0) }
+            .filter { getxattr($0.path, "com.apple.metadata:kMDItemIsScreenCapture", nil, 0, 0, 0) > 0 }
+        screenshotSeen.formUnion(new.map(\.lastPathComponent))
+        let urls = new.map { url -> URL in
             let folder = Store.received.appendingPathComponent(UUID().uuidString, isDirectory: true)
             let moved = folder.appendingPathComponent(url.lastPathComponent)
             guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil,
@@ -2038,8 +2057,8 @@ final class Bakje: NSObject, NSWindowDelegate, NSDraggingDestination,
         NSEvent.removeMonitor(monitor)
         self.monitor = nil
         NotificationCenter.default.removeObserver(self, name: NSApplication.didChangeScreenParametersNotification, object: nil)
-        NotificationCenter.default.removeObserver(self, name: .NSMetadataQueryDidUpdate, object: screenshotQuery)
-        screenshotQuery.stop()
+        screenshotWatch?.cancel()
+        screenshotWatch = nil
         notch.orderOut(nil)
         statusItem?.button?.window?.unregisterDraggedTypes()
         shelves.forEach { $0.panel.orderOut(nil) }
