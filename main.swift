@@ -63,7 +63,6 @@ func steveIcon(_ s: CGFloat, awake: Bool, remote: Bool = false) {
     }
 }
 
-
 enum Brand {
     static func hex(_ v: UInt32) -> Color {
         Color(.sRGB, red: Double(v >> 16 & 0xFF) / 255, green: Double(v >> 8 & 0xFF) / 255, blue: Double(v & 0xFF) / 255)
@@ -1174,7 +1173,6 @@ struct UitlegPanel: View {
         ("eyedropper", "Kleur kiezen ⌃⌘C", "Pak een kleur van je scherm, hij staat meteen op je klembord. In het Kleurenvenster zie je kleurwaarden, contrast en je laatste kleuren."),
         ("speedometer", "Internetsnelheid testen", "Meet download, upload en ping."),
         ("slider.horizontal.3", "Volume per app", "Elke app een eigen volume, en het hoofdvolume. Openen met ⌃⌘V."),
-        ("display", "Schaal", "Kies per extern scherm hoe groot alles is, zoals 100% of 125% in Windows. De standen onder Scherp houden je resolutie en blijven scherp."),
         ("keyboard", "Toetsenbord schoonmaken", "Zet je toetsen uit tot je op Klaar klikt."),
         ("trash", "Apps verwijderen", "Sleep een app erin; Steve vindt de restjes en gooit alles in de prullenmand."),
         ("textformat", "Opmaak weghalen bij kopiëren", "Gekopieerde tekst plak je zonder opmaak."),
@@ -2485,7 +2483,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     lazy var claudePanel = makePanel { close in ClaudePanel(model: self.claude, close: { self.claude.stop(); close() }) }
     lazy var devPanel = makePanel { close in DevPanel(model: self.dev, close: { self.dev.stop(); close() }) }
     let volumes = VolumeModel()
-    let scherp = Scherp()
     let updateModel = UpdateModel()
     lazy var updatePanel = {
         let p = makePanel { close in
@@ -2579,7 +2576,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         bakje.statusItem = statusItem
         bakje.herstelIcoon = { [weak self] in self?.icoon() }
         if aan("Bakje") { bakje.start() }
-        if aan("Schaal") { scherp.start() }
         if bakje.on, !teOpenen.isEmpty { bakje.open(teOpenen) }
         teOpenen = []
         gestart = true
@@ -2707,7 +2703,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case "Kleur kiezen ⌃⌘C": updateHotKeys()
         case "Volume per app": volumes.on = on; updateHotKeys()
         case "Bakje": on ? bakje.start() : bakje.stop()
-        case "Schaal": on ? scherp.start() : scherp.stop()
         case "Toetsenbord schoonmaken" where !on: schoonmaak.stop()
         default: break
         }
@@ -2882,18 +2877,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc func showUitleg() { show(uitlegPanel) }
 
-    @objc func zetSchaal(_ item: NSMenuItem) {
-        guard let (id, mode) = item.representedObject as? (CGDirectDisplayID, CGDisplayMode) else { return }
-        guard scherp.procent(id) != nil else { return Schaal.zet(id, mode) }
-        scherp.kies(id, nil)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Schaal.zet(id, mode) }
-    }
-
-    @objc func zetScherp(_ item: NSMenuItem) {
-        guard let (id, p) = item.representedObject as? (CGDirectDisplayID, Int) else { return }
-        scherp.kies(id, p)
-    }
-
     @objc func showVolumes() {
         volumes.open()
         show(volumePanel)
@@ -2944,7 +2927,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add("Toetsenbord schoonmaken", #selector(cleanKeyboard))
         add("Apps verwijderen", #selector(removeApp))
         sep()
-        if aan("Schaal"), let schaal = Schaal.menuItem(self, #selector(zetSchaal(_:)), scherp: scherp, #selector(zetScherp(_:))) { menu.addItem(schaal) }
         sep()
         add("Opmaak weghalen bij kopiëren", #selector(toggle(_:)), on: stripOn, object: "stripFormatting")
         add("Apple Muziek blokkeren", #selector(toggle(_:)), on: blockMusic, object: "blockMusic")
@@ -3020,7 +3002,6 @@ if CommandLine.arguments.contains("--selftest") {
     precondition(Update.parse(Data(#"{"tag_name":"v1.2","html_url":"https://github.com/x/steve/releases/tag/v1.2"}"#.utf8))?.versie == "1.2", "update parse")
     precondition(Update.parse(Data(#"{"tag_name":"v1.2","html_url":"file:///Applications/Calculator.app"}"#.utf8)) == nil
                  && Update.parse(Data(#"{"tag_name":"v1.2","html_url":"https://example.com/x"}"#.utf8)) == nil, "update only opens github.com")
-    precondition(Scherp.maat(3440, 1440, 125) == (2752, 1152) && Scherp.maat(2560, 1440, 150) == (1706, 960), "schaal")
     precondition(Instellingen.dev.allSatisfy { d in UitlegPanel.items.contains { $0.1 == d } }, "dev namen")
     precondition(found.map(\.pid) == [4384, 61753] && found[0].bron == "VS Code" && found[1].bron == "Claude-app" && found[0].cpu == 0.4, "claude ps parse")
     let more = Claude.parse("  10 01:00 0.0 claude\n  11 01:00 0.0 claude --resume=b\n  12 01:00 0.0 node /opt/homebrew/bin/claude\n"

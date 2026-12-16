@@ -56,10 +56,6 @@ Meet download, upload en ping. Steve bewaart je laatste tien metingen, met de na
 
 Elke app die geluid maakt krijgt een eigen schuif en dempknop, met het hoofdvolume erboven. Steve onthoudt het volume per app. De resetknop zet alle apps weer op 100%. Met ⌃⌘V open je het venster vanuit elke app.
 
-### Schaal
-
-Kies per extern scherm hoe groot alles is: 100%, 125%, 150%, 175% of 200%, zoals in Windows. Je houdt je resolutie en tekst blijft scherp, ook op een scherm zonder retina. Steve onthoudt je keuze per scherm.
-
 ### Toetsenbord schoonmaken en apps verwijderen
 
 ![De vensters Toetsenbord schoonmaken en Apps verwijderen](docs/opruimen.png)
