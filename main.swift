@@ -1037,6 +1037,27 @@ final class Instellingen: ObservableObject {
         }
     }
     @Published var opInloggen = SMAppService.mainApp.status == .enabled
+    @Published var screenshots = UserDefaults.standard.bool(forKey: "screenshots") {
+        didSet {
+            guard screenshots != oldValue else { return }
+            UserDefaults.standard.set(screenshots, forKey: "screenshots")
+            Self.zetMiniatuur(uit: screenshots)
+            opScreenshots()
+        }
+    }
+    var opScreenshots: () -> Void = {}
+    // macOS writes the file only after the floating thumbnail is gone, so it is turned off while this setting is on
+    nonisolated static func zetMiniatuur(uit: Bool) {
+        let app = "com.apple.screencapture" as CFString, key = "show-thumbnail" as CFString, d = UserDefaults.standard
+        if uit {
+            d.set(CFPreferencesCopyAppValue(key, app) as? Bool, forKey: "miniatuurVoorheen")
+            CFPreferencesSetAppValue(key, kCFBooleanFalse, app)
+        } else {
+            CFPreferencesSetAppValue(key, (d.object(forKey: "miniatuurVoorheen") as? Bool).map { $0 as CFBoolean }, app)
+            d.removeObject(forKey: "miniatuurVoorheen")
+        }
+        CFPreferencesAppSynchronize(app)
+    }
     init(uit: Set<String>) { self.uit = uit }
     func zetInloggen(_ on: Bool) {
         let s = SMAppService.mainApp
@@ -1088,6 +1109,9 @@ struct InstellingenPanel: View {
             }
             .surface()
             rij("power", Text("Open bij inloggen"), Binding(get: { model.opInloggen }, set: { model.zetInloggen($0) }))
+                .surface()
+            rij("camera.viewfinder", Text("Screenshots in een bakje"), $model.screenshots)
+                .disabled(model.uit.contains("Bakje"))
                 .surface()
             VStack(alignment: .leading, spacing: 10) {
                 rij("switch.2", Text("Alles"), Binding(get: { Instellingen.allesAan(model.uit, namen) },
@@ -2575,6 +2599,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         neemBakjeOver()
         bakje.statusItem = statusItem
         bakje.herstelIcoon = { [weak self] in self?.icoon() }
+        instellingen.opScreenshots = { [weak self] in self?.bakje.watchScreenshots() }
         if aan("Bakje") { bakje.start() }
         if bakje.on, !teOpenen.isEmpty { bakje.open(teOpenen) }
         teOpenen = []

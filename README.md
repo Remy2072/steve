@@ -30,6 +30,8 @@ Een bakje is een compact stapeltje. Klik erop en het klapt uit; spatie toont Qui
 
 Kies raster of lijst en sorteer op naam, soort of grootte. Met een rechtsklik op een bestand hernoem je het; onder de knop met de drie puntjes maak je van alles een zip of zet je alles in de prullenmand. Open bakjes blijven staan als je Steve opnieuw start. Een bakje dat je sluit, of dat openstond toen je uitlogde, haal je terug via Recente bakjes in het menu.
 
+Zet je in Instellingen Screenshots in een bakje aan, dan komt elke screenshot meteen in één eigen bakje in plaats van op je bureaublad. Steve zet daarvoor het voorbeeldje rechtsonder van macOS uit, en weer terug als je het uitzet.
+
 Bakje was eerst een losse app; die kun je weggooien, Steve neemt je bakjes over.
 
 ### Devservers en Claude sessies

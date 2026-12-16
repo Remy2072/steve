@@ -1964,6 +1964,8 @@ final class Bakje: NSObject, NSWindowDelegate, NSDraggingDestination,
     var monitor: Any?
     var herstelIcoon: () -> Void = {}
     var on: Bool { monitor != nil }
+    let screenshotQuery = NSMetadataQuery()
+    weak var screenshotShelf: ShelfController?
 
     func checkLogin() {
         let event = NSAppleEventManager.shared().currentAppleEvent
@@ -1998,6 +2000,37 @@ final class Bakje: NSObject, NSWindowDelegate, NSDraggingDestination,
 
         restore()
         launchedAtLogin = false
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(screenshotsAdded), name: .NSMetadataQueryDidUpdate, object: screenshotQuery)
+        watchScreenshots()
+    }
+
+    func watchScreenshots() {
+        screenshotQuery.stop()
+        guard on, UserDefaults.standard.bool(forKey: "screenshots") else { return }
+        screenshotQuery.predicate = NSPredicate(format: "kMDItemIsScreenCapture == 1 AND kMDItemFSCreationDate > %@", Date() as NSDate)
+        screenshotQuery.searchScopes = [NSMetadataQueryUserHomeScope]
+        screenshotQuery.start()
+    }
+
+    @objc func screenshotsAdded(_ note: Notification) {
+        let items = note.userInfo?[NSMetadataQueryUpdateAddedItemsKey] as? [NSMetadataItem] ?? []
+        let urls = items.compactMap { $0.value(forAttribute: NSMetadataItemPathKey) as? String }
+            .filter { !$0.hasPrefix(Store.received.path) }.map { path -> URL in
+            let url = URL(fileURLWithPath: path)
+            let folder = Store.received.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            let moved = folder.appendingPathComponent(url.lastPathComponent)
+            guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil,
+                  (try? FileManager.default.moveItem(at: url, to: moved)) != nil else { return url }
+            return moved
+        }
+        guard !urls.isEmpty else { return }
+        if let c = screenshotShelf, shelves.contains(where: { $0 === c }) {
+            c.shelf.add(urls)
+            save()
+        } else {
+            screenshotShelf = newShelfUnderIcon(urls)
+        }
     }
 
     func stop() {
@@ -2005,6 +2038,8 @@ final class Bakje: NSObject, NSWindowDelegate, NSDraggingDestination,
         NSEvent.removeMonitor(monitor)
         self.monitor = nil
         NotificationCenter.default.removeObserver(self, name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        NotificationCenter.default.removeObserver(self, name: .NSMetadataQueryDidUpdate, object: screenshotQuery)
+        screenshotQuery.stop()
         notch.orderOut(nil)
         statusItem?.button?.window?.unregisterDraggedTypes()
         shelves.forEach { $0.panel.orderOut(nil) }
