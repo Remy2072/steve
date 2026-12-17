@@ -50,11 +50,11 @@ Met ⌃⌘C pak je een kleur van je scherm; hij staat meteen op je klembord. Het
 
 ![Het venster Internetsnelheid met download, upload en geschiedenis](docs/snelheid.png)
 
-Meet download, upload en ping. Steve bewaart je laatste tien metingen, met de naam van het wifinetwerk erbij.
+Meet download, upload en ping. Steve bewaart je laatste tien metingen, met de naam van het wifinetwerk erbij. Met ⌃⌘I start je een meting vanuit elke app.
 
 ### Helderheid
 
-Een schuifje voor je Mac en elke externe monitor. Steve zet de monitor zelf lager via DDC; kan dat niet, dan dimt hij het beeld.
+Een schuifje voor je Mac en elke externe monitor. Steve zet de monitor zelf lager via DDC; kan dat niet, dan dimt hij het beeld. Met ⌃⌘H open je het venster vanuit elke app.
 
 ### Volume per app
 

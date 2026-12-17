@@ -1194,10 +1194,10 @@ struct UitlegPanel: View {
         ("tray", "Bakje", "Sleep bestanden naar de notch of het icoon van Steve, of schud tijdens het slepen. Klik op het stapeltje voor raster of lijst, spatie toont Quick Look. Sleep ze er later uit; gesloten bakjes staan in het menu."),
         ("server.rack", "Devservers", "Welke lokale servers draaien, met openen en stoppen."),
         ("terminal", "Claude sessies", "Welke Claude Code-sessies er draaien, met hun titel, in welk project en hoe lang al, met een stopknop."),
-        ("sun.min", "Helderheid", "Een schuifje voor je Mac en elke externe monitor. Steve zet de monitor zelf lager; kan dat niet, dan dimt hij het beeld."),
+        ("sun.min", "Helderheid", "Een schuifje voor je Mac en elke externe monitor. Steve zet de monitor zelf lager; kan dat niet, dan dimt hij het beeld. Openen met ⌃⌘H."),
         ("slider.horizontal.3", "Volume per app", "Elke app een eigen volume, en het hoofdvolume. Openen met ⌃⌘V."),
         ("eyedropper", "Kleuren", "Opent het venster met kleurwaarden, contrast en je laatste kleuren. Met ⌃⌘C pak je direct een kleur van je scherm; hij staat meteen op je klembord."),
-        ("speedometer", "Internetsnelheid testen", "Meet download, upload en ping."),
+        ("speedometer", "Internetsnelheid testen", "Meet download, upload en ping. Openen met ⌃⌘I."),
         ("keyboard", "Toetsenbord schoonmaken", "Zet je toetsen uit tot je op Klaar klikt."),
         ("trash", "Apps verwijderen", "Sleep een app erin; Steve vindt de restjes en gooit alles in de prullenmand."),
         ("textformat", "Opmaak weghalen bij kopiëren", "Gekopieerde tekst plak je zonder opmaak."),
@@ -2691,7 +2691,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var hotKeyRefs: [UInt32: EventHotKeyRef] = [:]
 
     func registerHotKeys() {
-        hotKeyActions = [1: { [weak self] in self?.pickColor() }, 2: { [weak self] in self?.showVolumes() }]
+        hotKeyActions = [1: { [weak self] in self?.pickColor() }, 2: { [weak self] in self?.showVolumes() },
+                         3: { [weak self] in self?.showHelderheid() }, 4: { [weak self] in self?.testSpeed() }]
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
             var hk = EventHotKeyID()
@@ -2705,7 +2706,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func updateHotKeys() {
-        for (id, feature, key) in [(UInt32(1), "Kleuren", kVK_ANSI_C), (2, "Volume per app", kVK_ANSI_V)] {
+        for (id, feature, key) in [(UInt32(1), "Kleuren", kVK_ANSI_C), (2, "Volume per app", kVK_ANSI_V),
+                                  (3, "Helderheid", kVK_ANSI_H), (4, "Internetsnelheid testen", kVK_ANSI_I)] {
             if aan(feature), hotKeyRefs[id] == nil {
                 var ref: EventHotKeyRef?
                 RegisterEventHotKey(UInt32(key), UInt32(cmdKey | controlKey),
@@ -2723,7 +2725,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         switch name {
         case "Wakker houden" where !on: wakker.stop()
         case "Op afstand werken" where !on && remote: toggleRemote()
-        case "Kleuren": updateHotKeys()
+        case "Kleuren", "Helderheid", "Internetsnelheid testen": updateHotKeys()
         case "Volume per app": volumes.on = on; updateHotKeys()
         case "Bakje": on ? bakje.start() : bakje.stop()
         case "Toetsenbord schoonmaken" where !on: schoonmaak.stop()
@@ -2944,11 +2946,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add("Devservers", #selector(showDev))
         add("Claude sessies", #selector(showClaude))
         sep()
-        add("Helderheid", #selector(showHelderheid))
+        add("Helderheid", #selector(showHelderheid), key: "h", mods: [.control, .command])
         add("Volume per app", #selector(showVolumes), key: "v", mods: [.control, .command])
         sep()
         add("Kleuren", #selector(showColors), key: "c", mods: [.control, .command])
-        add(speed.running ? "Internetsnelheid testen…" : "Internetsnelheid testen", #selector(testSpeed), als: "Internetsnelheid testen")
+        add(speed.running ? "Internetsnelheid testen…" : "Internetsnelheid testen", #selector(testSpeed), key: "i", mods: [.control, .command], als: "Internetsnelheid testen")
         add("Toetsenbord schoonmaken", #selector(cleanKeyboard))
         add("Apps verwijderen", #selector(removeApp))
         sep()

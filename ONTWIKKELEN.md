@@ -15,7 +15,7 @@ Steve volgt standaard de lichte of donkere weergave van macOS; bovenaan Instelli
 
 ## Hoe de functies werken
 
-Onderaan het menu zet je in **Instellingen** functies aan of uit: wat uit staat verdwijnt uit het menu en doet niets meer (ook de sneltoetsen ⌃⌘C en ⌃⌘V, opmaak weghalen en Apple Muziek blokkeren); opgeslagen als `uit` in de defaults. De schakelaar **Alles** bovenaan zet alle functies in één keer aan of uit; hij staat aan zolang er niets uit staat. **Uitleg** opent een venster met alle functies en een korte omschrijving (`UitlegPanel` in `main.swift`; nieuwe functie = daar ook een regel bij).
+Onderaan het menu zet je in **Instellingen** functies aan of uit: wat uit staat verdwijnt uit het menu en doet niets meer (ook de sneltoetsen ⌃⌘C, ⌃⌘V, ⌃⌘H en ⌃⌘I, opmaak weghalen en Apple Muziek blokkeren); opgeslagen als `uit` in de defaults. De schakelaar **Alles** bovenaan zet alle functies in één keer aan of uit; hij staat aan zolang er niets uit staat. **Uitleg** opent een venster met alle functies en een korte omschrijving (`UitlegPanel` in `main.swift`; nieuwe functie = daar ook een regel bij).
 
 - **Opmaak weghalen bij kopiëren** (was Pure Paste): opgemaakte tekst op het klembord wordt platte tekst. Wachtwoorden, bestanden, gekopieerde afbeeldingen en het klembord van je iPhone (Universal Clipboard) blijven ongemoeid.
 - **Apple Muziek blokkeren** (was noTunes en SpotifyPlay): opent de Muziek-app vanzelf, bijvoorbeeld door de play-toets, dan sluit Steve hem en laat het Spotify afspelen. Vraagt één keer toestemming om Spotify te besturen.
