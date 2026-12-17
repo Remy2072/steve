@@ -1118,7 +1118,7 @@ struct InstellingenPanel: View {
                                                       set: { on in (on ? namen : namen.reversed()).forEach { zet($0, on) } }))
                 Rectangle().fill(Brand.tekst.opacity(0.1)).frame(height: 1)
                 ForEach(UitlegPanel.items.filter { namen.contains($0.1) }, id: \.1) { icon, name, _ in
-                    rij(icon, UitlegPanel.naam(name), Binding(get: { !model.uit.contains(name) }, set: { zet(name, $0) }))
+                    rij(icon, Text(name), Binding(get: { !model.uit.contains(name) }, set: { zet(name, $0) }))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1194,20 +1194,16 @@ struct UitlegPanel: View {
         ("tray", "Bakje", "Sleep bestanden naar de notch of het icoon van Steve, of schud tijdens het slepen. Klik op het stapeltje voor raster of lijst, spatie toont Quick Look. Sleep ze er later uit; gesloten bakjes staan in het menu."),
         ("server.rack", "Devservers", "Welke lokale servers draaien, met openen en stoppen."),
         ("terminal", "Claude sessies", "Welke Claude Code-sessies er draaien, met hun titel, in welk project en hoe lang al, met een stopknop."),
-        ("eyedropper", "Kleur kiezen ⌃⌘C", "Pak een kleur van je scherm, hij staat meteen op je klembord. In het Kleurenvenster zie je kleurwaarden, contrast en je laatste kleuren."),
-        ("speedometer", "Internetsnelheid testen", "Meet download, upload en ping."),
+        ("sun.min", "Helderheid", "Een schuifje voor je Mac en elke externe monitor. Steve zet de monitor zelf lager; kan dat niet, dan dimt hij het beeld."),
         ("slider.horizontal.3", "Volume per app", "Elke app een eigen volume, en het hoofdvolume. Openen met ⌃⌘V."),
+        ("eyedropper", "Kleuren", "Opent het venster met kleurwaarden, contrast en je laatste kleuren. Met ⌃⌘C pak je direct een kleur van je scherm; hij staat meteen op je klembord."),
+        ("speedometer", "Internetsnelheid testen", "Meet download, upload en ping."),
         ("keyboard", "Toetsenbord schoonmaken", "Zet je toetsen uit tot je op Klaar klikt."),
         ("trash", "Apps verwijderen", "Sleep een app erin; Steve vindt de restjes en gooit alles in de prullenmand."),
         ("textformat", "Opmaak weghalen bij kopiëren", "Gekopieerde tekst plak je zonder opmaak."),
         ("music.note", "Apple Muziek blokkeren", "Opent Muziek vanzelf, dan sluit Steve hem en speelt Spotify."),
         ("power", "Open bij inloggen", "Steve start mee als je inlogt."),
     ]
-
-    static func naam(_ name: String) -> Text {
-        let p = name.components(separatedBy: " ⌃")
-        return p.count == 2 ? Text(p[0]) + Text(" ⌃" + p[1]).foregroundColor(Brand.tekstZacht) : Text(name)
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -1221,7 +1217,7 @@ struct UitlegPanel: View {
                         HStack(alignment: .top, spacing: 12) {
                             Image(systemName: icon).font(.system(size: 16)).frame(width: 24, height: 20)
                             VStack(alignment: .leading, spacing: 2) {
-                                Self.naam(name)
+                                Text(name)
                                 Text(text).foregroundStyle(Brand.tekstZacht).fixedSize(horizontal: false, vertical: true)
                             }
                         }
@@ -2489,11 +2485,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     var stripOn: Bool { defaults.bool(forKey: "stripFormatting") && aan("Opmaak weghalen bij kopiëren") }
     var blockMusic: Bool { defaults.bool(forKey: "blockMusic") && aan("Apple Muziek blokkeren") }
-    lazy var instellingen = Instellingen(uit: defaults.stringArray(forKey: "uit").map(Set.init) ?? Instellingen.dev)
+    lazy var instellingen = Instellingen(uit: defaults.stringArray(forKey: "uit").map { Set($0.map { $0 == "Kleur kiezen ⌃⌘C" ? "Kleuren" : $0 }) } ?? Instellingen.dev)
     func aan(_ name: String) -> Bool { !instellingen.uit.contains(name) }
     let colors = ColorModel()
     let speed = SpeedModel()
     let location = CLLocationManager()
+    let helderheid = Helderheid()
+    lazy var helderheidPanel = makePanel { close in HelderheidPanel(model: self.helderheid, close: close) }
     lazy var colorPanel = makePanel { close in ColorPanel(model: self.colors, pick: { self.pickColor() }, close: close) }
     lazy var speedPanel = makePanel { close in SpeedPanel(model: self.speed, close: close) }
     let opruimer = Opruimer()
@@ -2707,7 +2705,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func updateHotKeys() {
-        for (id, feature, key) in [(UInt32(1), "Kleur kiezen ⌃⌘C", kVK_ANSI_C), (2, "Volume per app", kVK_ANSI_V)] {
+        for (id, feature, key) in [(UInt32(1), "Kleuren", kVK_ANSI_C), (2, "Volume per app", kVK_ANSI_V)] {
             if aan(feature), hotKeyRefs[id] == nil {
                 var ref: EventHotKeyRef?
                 RegisterEventHotKey(UInt32(key), UInt32(cmdKey | controlKey),
@@ -2725,7 +2723,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         switch name {
         case "Wakker houden" where !on: wakker.stop()
         case "Op afstand werken" where !on && remote: toggleRemote()
-        case "Kleur kiezen ⌃⌘C": updateHotKeys()
+        case "Kleuren": updateHotKeys()
         case "Volume per app": volumes.on = on; updateHotKeys()
         case "Bakje": on ? bakje.start() : bakje.stop()
         case "Toetsenbord schoonmaken" where !on: schoonmaak.stop()
@@ -2809,7 +2807,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc func showColors() { show(colorPanel) }
-    @objc func showSpeed() { show(speedPanel) }
 
     @objc func testSpeed() {
         if location.authorizationStatus == .notDetermined { location.requestWhenInUseAuthorization() }
@@ -2902,6 +2899,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc func showUitleg() { show(uitlegPanel) }
 
+    @objc func showHelderheid() {
+        helderheid.open()
+        show(helderheidPanel)
+    }
+
     @objc func showVolumes() {
         volumes.open()
         show(volumePanel)
@@ -2942,16 +2944,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add("Devservers", #selector(showDev))
         add("Claude sessies", #selector(showClaude))
         sep()
-        add("Kleur kiezen", #selector(pickColor), key: "c", mods: [.control, .command], als: "Kleur kiezen ⌃⌘C")
-        add("Kleurenvenster", #selector(showColors), als: "Kleur kiezen ⌃⌘C")
-        sep()
-        add(speed.running ? "Internetsnelheid testen…" : "Internetsnelheid testen", #selector(testSpeed), als: "Internetsnelheid testen")
-        add("Internetsnelheid", #selector(showSpeed), als: "Internetsnelheid testen")
-        sep()
+        add("Helderheid", #selector(showHelderheid))
         add("Volume per app", #selector(showVolumes), key: "v", mods: [.control, .command])
+        sep()
+        add("Kleuren", #selector(showColors), key: "c", mods: [.control, .command])
+        add(speed.running ? "Internetsnelheid testen…" : "Internetsnelheid testen", #selector(testSpeed), als: "Internetsnelheid testen")
         add("Toetsenbord schoonmaken", #selector(cleanKeyboard))
         add("Apps verwijderen", #selector(removeApp))
-        sep()
         sep()
         add("Opmaak weghalen bij kopiëren", #selector(toggle(_:)), on: stripOn, object: "stripFormatting")
         add("Apple Muziek blokkeren", #selector(toggle(_:)), on: blockMusic, object: "blockMusic")
@@ -3027,6 +3026,8 @@ if CommandLine.arguments.contains("--selftest") {
     precondition(Update.parse(Data(#"{"tag_name":"v1.2","html_url":"https://github.com/x/steve/releases/tag/v1.2"}"#.utf8))?.versie == "1.2", "update parse")
     precondition(Update.parse(Data(#"{"tag_name":"v1.2","html_url":"file:///Applications/Calculator.app"}"#.utf8)) == nil
                  && Update.parse(Data(#"{"tag_name":"v1.2","html_url":"https://example.com/x"}"#.utf8)) == nil, "update only opens github.com")
+    precondition(DDC.packet([0x03, 0x10, 0, 50]) == [0x84, 0x03, 0x10, 0, 50, 0x6E ^ 0x51 ^ 0x84 ^ 0x03 ^ 0x10 ^ 50], "ddc packet")
+    precondition(DDC.parse([0x6E, 0x80, 0xBE, 0, 0x10, 0, 0, 100, 0, 40, 0]).map { [$0.cur, $0.max] } == [40, 100] && DDC.parse([0, 0, 0]) == nil, "ddc parse")
     precondition(Instellingen.dev.allSatisfy { d in UitlegPanel.items.contains { $0.1 == d } }, "dev namen")
     precondition(found.map(\.pid) == [4384, 61753] && found[0].bron == "VS Code" && found[1].bron == "Claude-app" && found[0].cpu == 0.4, "claude ps parse")
     let more = Claude.parse("  10 01:00 0.0 claude\n  11 01:00 0.0 claude --resume=b\n  12 01:00 0.0 node /opt/homebrew/bin/claude\n"

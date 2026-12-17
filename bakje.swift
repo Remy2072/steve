@@ -2219,8 +2219,9 @@ final class Bakje: NSObject, NSWindowDelegate, NSDraggingDestination,
         }
         let recents = recent
         if !recents.isEmpty {
-            menu.addItem(.separator())
-            menu.addItem(.sectionHeader(title: "Recente bakjes"))
+            let hoofd = menu
+            let menu = NSMenu()
+            hoofd.addItem(withTitle: "Recente bakjes", action: nil, keyEquivalent: "").submenu = menu
             let when = RelativeDateTimeFormatter()
             when.locale = Locale(identifier: "nl_NL")
             when.dateTimeStyle = .named

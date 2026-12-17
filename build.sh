@@ -1,11 +1,11 @@
 #!/bin/zsh
 set -euo pipefail
 cd "${0:A:h}"
-VERSIE=1.9.6
+VERSIE=2.0
 APP=build.noindex/Steve.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-swiftc -O -target arm64-apple-macos15.0 main.swift bakje.swift -o "$APP/Contents/MacOS/Steve"
+swiftc -O -target arm64-apple-macos15.0 main.swift bakje.swift helderheid.swift -o "$APP/Contents/MacOS/Steve"
 cp colornames.csv colornames-LICENSE "$APP/Contents/Resources/"
 FONT=$(ls ~/Documents/Projecten/Servers/mijn-omelette/static/fonts/SuisseIntl-Regular.woff2 \
   ~/Documents/Projecten/Hugo/omelette-du-fromage/static/fonts/SuisseIntl-Regular.woff2 2>/dev/null | head -1 || true)

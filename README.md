@@ -40,7 +40,7 @@ Bakje was eerst een losse app; die kun je weggooien, Steve neemt je bakjes over.
 
 Zie welke lokale servers en Claude Code-sessies er draaien, in welk project en hoe lang al. Openen in de browser of stoppen kan met één klik.
 
-### Kleur kiezen
+### Kleuren
 
 ![Het Kleurenvenster met schuifjes en met contrast](docs/kleur.png)
 
@@ -51,6 +51,10 @@ Met ⌃⌘C pak je een kleur van je scherm; hij staat meteen op je klembord. Het
 ![Het venster Internetsnelheid met download, upload en geschiedenis](docs/snelheid.png)
 
 Meet download, upload en ping. Steve bewaart je laatste tien metingen, met de naam van het wifinetwerk erbij.
+
+### Helderheid
+
+Een schuifje voor je Mac en elke externe monitor. Steve zet de monitor zelf lager via DDC; kan dat niet, dan dimt hij het beeld.
 
 ### Volume per app
 
