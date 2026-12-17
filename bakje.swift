@@ -525,6 +525,7 @@ final class DropOverlay: NSView {
         let icon = NSImageView(image: NSImage(systemSymbolName: "arrow.down.doc", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 36, weight: .light)) ?? NSImage())
         icon.contentTintColor = .black
+        icon.unregisterDraggedTypes()
         let stack = NSStackView(views: [icon, text])
         stack.orientation = .vertical
         stack.spacing = 10
@@ -654,6 +655,7 @@ class GridCell: NSView {
         wantsLayer = true
         layer?.cornerRadius = 10
         icon.image = image
+        icon.unregisterDraggedTypes()
         icon.imageScaling = .scaleProportionallyUpOrDown
         icon.translatesAutoresizingMaskIntoConstraints = false
         icon.wantsLayer = true
@@ -1324,6 +1326,7 @@ final class ShelfView: NSView {
         count.onClick = { [weak self] in self?.expand() }
         hintIcon.translatesAutoresizingMaskIntoConstraints = false
         hintIcon.contentTintColor = Bak.tekst
+        hintIcon.unregisterDraggedTypes()
         [pile, hint, hintIcon, ring, count].forEach(compact.addSubview)
 
         scroll.translatesAutoresizingMaskIntoConstraints = false
@@ -2244,6 +2247,7 @@ final class Bakje: NSObject, NSWindowDelegate, NSDraggingDestination,
                 }
                 menu.addItem(item)
             }
+            menu.addItem(.separator())
             menu.addItem(withTitle: "Wis recente bakjes", action: #selector(clearRecent), keyEquivalent: "").target = self
         }
     }

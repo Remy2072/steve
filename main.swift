@@ -1028,7 +1028,7 @@ struct Lijst<Content: View>: View {
 
 @MainActor
 final class Instellingen: ObservableObject {
-    nonisolated static let dev: Set<String> = ["Op afstand werken", "Devservers", "Claude sessies"]
+    nonisolated static let dev: Set<String> = ["Devservers", "Claude sessies"]
     @Published var uit: Set<String>
     @Published var weergave = UserDefaults.standard.string(forKey: "weergave") ?? "Systeem" {
         didSet {
@@ -1068,6 +1068,10 @@ final class Instellingen: ObservableObject {
     static func appearance(_ w: String) -> NSAppearance? {
         w == "Licht" ? NSAppearance(named: .aqua) : w == "Donker" ? NSAppearance(named: .darkAqua) : nil
     }
+    // Wakker houden en Op afstand werken (tot 2.0.1 aparte regels, die laatste standaard uit) zijn nu samen Doorwerken.
+    nonisolated static func afstandSamen(_ uit: [String]) -> [String] {
+        uit.filter { $0 != "Op afstand werken" }.map { $0 == "Wakker houden" || $0 == "Nachtwacht" ? "Doorwerken" : $0 }
+    }
     nonisolated static func allesAan(_ uit: Set<String>, _ namen: [String]) -> Bool { uit.isDisjoint(with: namen) }
 }
 
@@ -1086,7 +1090,8 @@ struct InstellingenPanel: View {
     }
 
     var body: some View {
-        let namen = UitlegPanel.items.map(\.1).filter { $0 != "Open bij inloggen" }
+        let namen = UitlegPanel.items.map(\.1).filter { $0 != "Open bij inloggen" && $0 != UitlegPanel.screenshots && !Instellingen.dev.contains($0) }
+        let dev = UitlegPanel.items.filter { Instellingen.dev.contains($0.1) }
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 SluitKnop(close: close)
@@ -1110,14 +1115,26 @@ struct InstellingenPanel: View {
             .surface()
             rij("power", Text("Open bij inloggen"), Binding(get: { model.opInloggen }, set: { model.zetInloggen($0) }))
                 .surface()
-            rij("camera.viewfinder", Text("Screenshots in een bakje"), $model.screenshots)
-                .disabled(model.uit.contains("Bakje"))
-                .surface()
             VStack(alignment: .leading, spacing: 10) {
-                rij("switch.2", Text("Alles"), Binding(get: { Instellingen.allesAan(model.uit, namen) },
+                rij("switch.2", Text("Alle functies"), Binding(get: { Instellingen.allesAan(model.uit, namen) },
                                                       set: { on in (on ? namen : namen.reversed()).forEach { zet($0, on) } }))
                 Rectangle().fill(Brand.tekst.opacity(0.1)).frame(height: 1)
-                ForEach(UitlegPanel.items.filter { namen.contains($0.1) }, id: \.1) { icon, name, _ in
+                ForEach(UitlegPanel.items.filter { namen.contains($0.1) && $0.1 != "Bakje" }, id: \.1) { icon, name, _ in
+                    rij(icon, Text(name), Binding(get: { !model.uit.contains(name) }, set: { zet(name, $0) }))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .surface()
+            VStack(alignment: .leading, spacing: 10) {
+                rij("tray", Text("Bakje"), Binding(get: { !model.uit.contains("Bakje") }, set: { zet("Bakje", $0) }))
+                rij("camera.viewfinder", Text(UitlegPanel.screenshots), $model.screenshots)
+                    .disabled(model.uit.contains("Bakje"))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .surface()
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Voor developers").foregroundStyle(Brand.tekstZacht)
+                ForEach(dev, id: \.1) { icon, name, _ in
                     rij(icon, Text(name), Binding(get: { !model.uit.contains(name) }, set: { zet(name, $0) }))
                 }
             }
@@ -1171,7 +1188,7 @@ struct UpdatePanel: View {
                         .foregroundStyle(Brand.tekstZacht).monospacedDigit()
                 }
             case .fout:
-                Text("Bijwerken lukte niet. Download de nieuwe versie en zet hem in Programma's.")
+                Text("Bijwerken lukte niet. Download de nieuwe versie en zet hem in Apps.")
                     .foregroundStyle(Brand.tekstZacht).fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Spacer()
@@ -1188,20 +1205,21 @@ struct UpdatePanel: View {
 
 struct UitlegPanel: View {
     let close: () -> Void
+    static let screenshots = "Screenshots in een bakje"
     static let items: [(String, String, String)] = [
-        ("sun.max", "Wakker houden", "Houdt je Mac wakker, ook dichtgeklapt. Stopt op accu bij 10%."),
-        ("iphone", "Op afstand werken", "Wakker houden plus de Claude-app en Tailscale, om vanaf je telefoon verder te werken. Uit stopt alleen wat Steve erbij aanzette."),
-        ("tray", "Bakje", "Sleep bestanden naar de notch of het icoon van Steve, of schud tijdens het slepen. Klik op het stapeltje voor raster of lijst, spatie toont Quick Look. Sleep ze er later uit; gesloten bakjes staan in het menu."),
-        ("server.rack", "Devservers", "Welke lokale servers draaien, met openen en stoppen."),
-        ("terminal", "Claude sessies", "Welke Claude Code-sessies er draaien, met hun titel, in welk project en hoe lang al, met een stopknop."),
-        ("sun.min", "Helderheid", "Een schuifje voor je Mac en elke externe monitor. Steve zet de monitor zelf lager; kan dat niet, dan dimt hij het beeld. Openen met ⌃⌘H."),
+        ("antenna.radiowaves.left.and.right", "Doorwerken", "Houdt je Mac en scherm wakker, ook dichtgeklapt. Op accu stopt het bij 10%. Heb je Tailscale, dan start Steve dat erbij voor een preview op je telefoon."),
+        ("tray", "Bakje", "Leg bestanden even apart en sleep ze er later weer uit. Sleep ze naar de notch of het icoon van Steve, of schud tijdens het slepen. Klik op het stapeltje voor raster of lijst, spatie toont Quick Look. Gesloten bakjes staan onder Recente bakjes in het menu."),
+        ("camera.viewfinder", Self.screenshots, "Elke screenshot komt in een eigen bakje in plaats van op je bureaublad."),
+        ("sun.max", "Helderheid", "Een schuifje voor je Mac en elke externe monitor. Steve zet de monitor zelf lager; kan dat niet, dan dimt hij het beeld. Openen met ⌃⌘H."),
         ("slider.horizontal.3", "Volume per app", "Elke app een eigen volume, en het hoofdvolume. Openen met ⌃⌘V."),
-        ("eyedropper", "Kleuren", "Opent het venster met kleurwaarden, contrast en je laatste kleuren. Met ⌃⌘C pak je direct een kleur van je scherm; hij staat meteen op je klembord."),
-        ("speedometer", "Internetsnelheid testen", "Meet download, upload en ping. Openen met ⌃⌘I."),
+        ("eyedropper", "Kleuren", "Kleurwaarden, contrast en je laatste kleuren. Met ⌃⌘C pak je een kleur van je scherm; die staat meteen op je klembord."),
+        ("speedometer", "Internetsnelheid testen", "Meet download, upload en ping. Starten met ⌃⌘I."),
         ("keyboard", "Toetsenbord schoonmaken", "Zet je toetsen uit tot je op Klaar klikt."),
-        ("trash", "Apps verwijderen", "Sleep een app erin; Steve vindt de restjes en gooit alles in de prullenmand."),
+        ("trash", "Apps verwijderen", "Sleep een app erin; Steve zoekt de restjes erbij en zet wat aangevinkt is in de prullenmand."),
         ("textformat", "Opmaak weghalen bij kopiëren", "Gekopieerde tekst plak je zonder opmaak."),
-        ("music.note", "Apple Muziek blokkeren", "Opent Muziek vanzelf, dan sluit Steve hem en speelt Spotify."),
+        ("music.note", "Muziek-app blokkeren", "Gaat de Muziek-app vanzelf open, dan sluit Steve hem en speelt Spotify."),
+        ("server.rack", "Devservers", "Welke lokale servers draaien, met openen en stoppen."),
+        ("terminal", "Claude sessies", "Welke Claude Code-sessies draaien, in welk project en hoe lang al, met een stopknop."),
         ("power", "Open bij inloggen", "Steve start mee als je inlogt."),
     ]
 
@@ -2260,7 +2278,7 @@ final class Wakker {
     func start() {
         guard !on else { return }
         IOPMAssertionCreateWithName("PreventUserIdleDisplaySleep" as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn),
-                                    "Steve: Wakker houden" as CFString, &assertion)
+                                    "Steve: Doorwerken" as CFString, &assertion)
         Self.setLidSleep(disabled: true)
         on = true
         timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in MainActor.assumeIsolated { self.checkBattery() } }
@@ -2484,8 +2502,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var lastChange = NSPasteboard.general.changeCount
 
     var stripOn: Bool { defaults.bool(forKey: "stripFormatting") && aan("Opmaak weghalen bij kopiëren") }
-    var blockMusic: Bool { defaults.bool(forKey: "blockMusic") && aan("Apple Muziek blokkeren") }
-    lazy var instellingen = Instellingen(uit: defaults.stringArray(forKey: "uit").map { Set($0.map { $0 == "Kleur kiezen ⌃⌘C" ? "Kleuren" : $0 }) } ?? Instellingen.dev)
+    var blockMusic: Bool { defaults.bool(forKey: "blockMusic") && aan("Muziek-app blokkeren") }
+    lazy var instellingen: Instellingen = {
+        var uit = defaults.stringArray(forKey: "uit")
+        if let oud = uit, !defaults.bool(forKey: "afstandSamen") {
+            uit = Instellingen.afstandSamen(oud)
+            defaults.set(uit, forKey: "uit")
+        }
+        defaults.set(true, forKey: "afstandSamen")
+        return Instellingen(uit: uit.map { Set($0.map { $0 == "Kleur kiezen ⌃⌘C" ? "Kleuren" : $0 == "Apple Muziek blokkeren" ? "Muziek-app blokkeren" : $0 }) } ?? Instellingen.dev)
+    }()
     func aan(_ name: String) -> Bool { !instellingen.uit.contains(name) }
     let colors = ColorModel()
     let speed = SpeedModel()
@@ -2559,6 +2585,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         signal(SIGTERM, SIG_IGN)
         sigterm.setEventHandler { MainActor.assumeIsolated {
             self.defaults.set(self.remote, forKey: "herstelRemote")
+            self.defaults.set(self.remote && !self.tailscaleWasEr, forKey: "herstelTailscale")
             NSApp.terminate(nil)
         } }
         sigterm.resume()
@@ -2605,6 +2632,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if defaults.bool(forKey: "herstelRemote") {
             defaults.removeObject(forKey: "herstelRemote")
             zetRemoteAan(stil: true)
+            if defaults.bool(forKey: "herstelTailscale") { tailscaleWasEr = false }
         }
     }
 
@@ -2723,8 +2751,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if on { instellingen.uit.remove(name) } else { instellingen.uit.insert(name) }
         defaults.set(instellingen.uit.sorted(), forKey: "uit")
         switch name {
-        case "Wakker houden" where !on: wakker.stop()
-        case "Op afstand werken" where !on && remote: toggleRemote()
+        case "Doorwerken" where !on: remote ? toggleRemote() : wakker.stop()
         case "Kleuren", "Helderheid", "Internetsnelheid testen": updateHotKeys()
         case "Volume per app": volumes.on = on; updateHotKeys()
         case "Bakje": on ? bakje.start() : bakje.stop()
@@ -2817,38 +2844,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc func toggleAwake() {
-        wakker.toggle()
-        if wakker.on { waarschuwAccu("Daarna slaapt je Mac weer.") }
+        if wakker.on && !remote { wakker.stop() } else { toggleRemote() }
     }
 
     func waarschuwAccu(_ gevolg: String) {
         guard let b = Wakker.battery(), b.onBattery else { return }
         let alert = NSAlert()
         alert.messageText = "Je Mac draait op accu (\(b.percent)%)"
-        alert.informativeText = "Wakker houden stopt bij 10%. " + gevolg
+        alert.informativeText = "Doorwerken stopt bij 10%. " + gevolg
         NSApp.activate(ignoringOtherApps: true)
         alert.runModal()
     }
 
     var remote = false { didSet { if remote != oldValue { icoon() } } }
-    func icoon() { statusItem.button?.image = Brand.menuBarIcon(awake: wakker.on, remote: remote) }
-    private var vooraf: (servers: Set<Int32>?, tailscale: Bool) = (nil, true)
+    func icoon() { statusItem.button?.image = Brand.menuBarIcon(awake: wakker.on, remote: wakker.on) }
+    private var tailscaleWasEr = true
     let tailscaleIDs = ["io.tailscale.ipn.macsys", "io.tailscale.ipn.macos"]
+    var tailscaleURL: URL? { tailscaleIDs.lazy.compactMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }.first }
     var tailscaleApp: NSRunningApplication? {
         tailscaleIDs.lazy.compactMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0).first }.first
     }
 
-    private func servers(_ pids: Set<Int32>) { if remote && vooraf.servers == nil { vooraf.servers = pids } }
-
     @objc func toggleRemote() {
         guard !remote else {
             remote = false
-            let v = vooraf
             wakker.stop()
-            if let before = v.servers {
-                Task.detached { for s in DevModel.listening() where !before.contains(s.pid) { Darwin.kill(s.pid, SIGTERM) } }
-            }
-            if !v.tailscale, let app = tailscaleApp {
+            if !tailscaleWasEr, let app = tailscaleApp {
                 let p = Process()
                 p.executableURL = app.bundleURL?.appendingPathComponent("Contents/MacOS/Tailscale")
                 p.arguments = ["serve", "--https=443", "off"]
@@ -2864,27 +2885,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !stil, !FileManager.default.fileExists(atPath: Wakker.regel) {
             let alert = NSAlert()
             alert.messageText = "Wakker blijven met de klep dicht"
-            alert.informativeText = "Op accu laat macOS je Mac toch slapen als je hem dichtklapt. Steve kan dat voorkomen met het systeemcommando pmset. Daarvoor vraagt macOS één keer je wachtwoord; Steve mag daarna alleen dat ene commando draaien."
+            alert.informativeText = "Op accu laat macOS je Mac toch slapen als je hem dichtklapt. Steve kan dat voorkomen. Daarvoor vraagt macOS één keer je wachtwoord; Steve mag daarna alleen die ene instelling aan- en uitzetten."
             alert.addButton(withTitle: "Instellen")
             alert.addButton(withTitle: "Niet nu")
             NSApp.activate(ignoringOtherApps: true)
             if alert.runModal() == .alertFirstButtonReturn { _ = Wakker.installeerRegel() }
         }
-        vooraf = (nil, tailscaleApp != nil)
+        tailscaleWasEr = tailscaleApp != nil
         wakker.start()
         remote = wakker.on
         guard remote else { return }
-        Task.detached { [weak self] in
-            let pids = Set(DevModel.listening().map(\.pid))
-            await self?.servers(pids)
-        }
         let config = NSWorkspace.OpenConfiguration()
         config.activates = false
-        let tailscale = tailscaleIDs.lazy.compactMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }.first
-        for url in [NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop"), tailscale].compactMap({ $0 }) {
-            NSWorkspace.shared.openApplication(at: url, configuration: config)
-        }
-        if !stil { waarschuwAccu("Daarna slaapt je Mac en stopt je sessie.") }
+        if let url = tailscaleURL { NSWorkspace.shared.openApplication(at: url, configuration: config) }
+        if !stil { waarschuwAccu("Daarna slaapt je Mac weer.") }
     }
 
     @objc func showClaude() {
@@ -2938,8 +2952,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(item)
         }
         func sep() { if let last = menu.items.last, !last.isSeparatorItem { menu.addItem(.separator()) } }
-        add("Wakker houden", #selector(toggleAwake), on: wakker.on)
-        add("Op afstand werken", #selector(toggleRemote), on: remote)
+        add("Doorwerken", #selector(toggleAwake), on: wakker.on)
         sep()
         if bakje.on { bakje.addItems(to: menu) }
         sep()
@@ -2955,11 +2968,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add("Apps verwijderen", #selector(removeApp))
         sep()
         add("Opmaak weghalen bij kopiëren", #selector(toggle(_:)), on: stripOn, object: "stripFormatting")
-        add("Apple Muziek blokkeren", #selector(toggle(_:)), on: blockMusic, object: "blockMusic")
+        add("Muziek-app blokkeren", #selector(toggle(_:)), on: blockMusic, object: "blockMusic")
         sep()
-        add("Instellingen", #selector(showInstellingen), key: ",")
-        add(updating ? "Steve wordt bijgewerkt…" : "Zoek naar updates…", #selector(zoekUpdate))
+        add("Instellingen…", #selector(showInstellingen), key: ",", als: "Instellingen")
         add("Uitleg", #selector(showUitleg))
+        add(updating ? "Steve wordt bijgewerkt…" : "Zoek naar updates…", #selector(zoekUpdate))
+        sep()
         add("Stop Steve", #selector(NSApplication.terminate(_:)), key: "q")
         menu.items.last?.target = NSApp
     }
@@ -3192,6 +3206,8 @@ if CommandLine.arguments.contains("--selftest") {
     precondition(Brand.lime == Brand.hex(0xF1F170) && Brand.knopZacht != Brand.lime, "only lime buttons stay light in dark mode")
     precondition(Instellingen.allesAan([], ["a", "b"]) && !Instellingen.allesAan(["b"], ["a", "b"]) && Instellingen.allesAan(["x"], ["a", "b"]),
                  "Alles is on only when no listed feature is off")
+    precondition(Instellingen.afstandSamen(["Op afstand werken", "Devservers"]) == ["Devservers"]
+                 && Instellingen.afstandSamen(["Wakker houden", "Op afstand werken"]) == ["Doorwerken"], "afstand samen")
     let iconen = [Brand.menuBarIcon(), Brand.menuBarIcon(awake: true), Brand.menuBarIcon(awake: true, remote: true)]
     precondition(iconen.allSatisfy(\.isTemplate) && Set(iconen.compactMap(\.tiffRepresentation)).count == 3, "three different template icons")
     MainActor.assumeIsolated { bakjeSelftest() }
