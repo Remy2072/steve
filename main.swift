@@ -1090,7 +1090,7 @@ struct InstellingenPanel: View {
     }
 
     var body: some View {
-        let namen = UitlegPanel.items.map(\.1).filter { $0 != "Open bij inloggen" && $0 != UitlegPanel.screenshots && !Instellingen.dev.contains($0) }
+        let namen = UitlegPanel.items.map(\.1).filter { $0 != "Open bij inloggen" && $0 != UitlegPanel.screenshots && $0 != MailMappen.naam && !Instellingen.dev.contains($0) }
         let dev = UitlegPanel.items.filter { Instellingen.dev.contains($0.1) }
         VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -1119,7 +1119,7 @@ struct InstellingenPanel: View {
                 rij("switch.2", Text("Alle functies"), Binding(get: { Instellingen.allesAan(model.uit, namen) },
                                                       set: { on in (on ? namen : namen.reversed()).forEach { zet($0, on) } }))
                 Rectangle().fill(Brand.tekst.opacity(0.1)).frame(height: 1)
-                ForEach(UitlegPanel.items.filter { namen.contains($0.1) && $0.1 != "Bakje" }, id: \.1) { icon, name, _ in
+                ForEach(UitlegPanel.items.filter { namen.contains($0.1) && $0.1 != "Bakje" && $0.1 != "Mail opruimen" }, id: \.1) { icon, name, _ in
                     rij(icon, Text(name), Binding(get: { !model.uit.contains(name) }, set: { zet(name, $0) }))
                 }
             }
@@ -1129,6 +1129,13 @@ struct InstellingenPanel: View {
                 rij("tray", Text("Bakje"), Binding(get: { !model.uit.contains("Bakje") }, set: { zet("Bakje", $0) }))
                 rij("camera.viewfinder", Text(UitlegPanel.screenshots), $model.screenshots)
                     .disabled(model.uit.contains("Bakje"))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .surface()
+            VStack(alignment: .leading, spacing: 10) {
+                rij("envelope", Text("Mail opruimen"), Binding(get: { !model.uit.contains("Mail opruimen") }, set: { zet("Mail opruimen", $0) }))
+                rij("arrow.up.arrow.down", Text(MailMappen.naam), Binding(get: { !model.uit.contains(MailMappen.naam) }, set: { zet(MailMappen.naam, $0) }))
+                    .disabled(model.uit.contains("Mail opruimen"))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .surface()
@@ -1212,6 +1219,8 @@ struct UitlegPanel: View {
         ("camera.viewfinder", Self.screenshots, "Elke screenshot komt in een eigen bakje in plaats van op je bureaublad."),
         ("sun.max", "Helderheid", "Een schuifje voor je Mac en elke externe monitor. Steve zet de monitor zelf lager; kan dat niet, dan dimt hij het beeld. Openen met ⌃⌘H."),
         ("slider.horizontal.3", "Volume per app", "Elke app een eigen volume, en het hoofdvolume. Openen met ⌃⌘V."),
+        ("envelope", "Mail opruimen", "Zet de geselecteerde mail uit Inkomend in een map. Steve onthoudt per afzender de map; Enter verplaatst. Openen met ⌃⌘M."),
+        ("arrow.up.arrow.down", MailMappen.naam, "Zet je mappen in Mail op alfabet zodra je Mail sluit. Geef Steve daarvoor Volledige schijftoegang in Systeeminstellingen."),
         ("eyedropper", "Kleuren", "Kleurwaarden, contrast en je laatste kleuren. Met ⌃⌘C pak je een kleur van je scherm; die staat meteen op je klembord."),
         ("speedometer", "Internetsnelheid testen", "Meet download, upload en ping. Starten met ⌃⌘I."),
         ("keyboard", "Toetsenbord schoonmaken", "Zet je toetsen uit tot je op Klaar klikt."),
@@ -2518,6 +2527,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let location = CLLocationManager()
     let helderheid = Helderheid()
     lazy var helderheidPanel = makePanel { close in HelderheidPanel(model: self.helderheid, close: close) }
+    let mail = MailModel()
+    lazy var mailPanel = makePanel { close in
+        MailPanel(model: self.mail, close: {
+            close()
+            NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.mail").first?.activate()
+        })
+    }
     lazy var colorPanel = makePanel { close in ColorPanel(model: self.colors, pick: { self.pickColor() }, close: close) }
     lazy var speedPanel = makePanel { close in SpeedPanel(model: self.speed, close: close) }
     let opruimer = Opruimer()
@@ -2618,6 +2634,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateStrip()
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(appLaunched(_:)), name: NSWorkspace.didLaunchApplicationNotification, object: nil)
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(appGestopt(_:)), name: NSWorkspace.didTerminateApplicationNotification, object: nil)
         if blockMusic { NSWorkspace.shared.runningApplications.forEach { quitIfMusic($0) } }
         registerHotKeys()
         volumes.start()
@@ -2683,6 +2701,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         lastChange = pb.changeCount
     }
 
+    @objc func appGestopt(_ note: Notification) {
+        guard aan("Mail opruimen"), aan(MailMappen.naam), let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+              app.bundleIdentifier == "com.apple.mail" else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { MailMappen.sorteerAlles() }
+    }
+
     @objc func appLaunched(_ note: Notification) {
         guard blockMusic, let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
               quitIfMusic(app) else { return }
@@ -2720,7 +2744,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func registerHotKeys() {
         hotKeyActions = [1: { [weak self] in self?.pickColor() }, 2: { [weak self] in self?.showVolumes() },
-                         3: { [weak self] in self?.showHelderheid() }, 4: { [weak self] in self?.testSpeed() }]
+                         3: { [weak self] in self?.showHelderheid() }, 4: { [weak self] in self?.testSpeed() },
+                         5: { [weak self] in self?.showMail() }]
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
             var hk = EventHotKeyID()
@@ -2735,7 +2760,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func updateHotKeys() {
         for (id, feature, key) in [(UInt32(1), "Kleuren", kVK_ANSI_C), (2, "Volume per app", kVK_ANSI_V),
-                                  (3, "Helderheid", kVK_ANSI_H), (4, "Internetsnelheid testen", kVK_ANSI_I)] {
+                                  (3, "Helderheid", kVK_ANSI_H), (4, "Internetsnelheid testen", kVK_ANSI_I), (5, "Mail opruimen", kVK_ANSI_M)] {
             if aan(feature), hotKeyRefs[id] == nil {
                 var ref: EventHotKeyRef?
                 RegisterEventHotKey(UInt32(key), UInt32(cmdKey | controlKey),
@@ -2752,7 +2777,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         defaults.set(instellingen.uit.sorted(), forKey: "uit")
         switch name {
         case "Doorwerken" where !on: remote ? toggleRemote() : wakker.stop()
-        case "Kleuren", "Helderheid", "Internetsnelheid testen": updateHotKeys()
+        case "Kleuren", "Helderheid", "Internetsnelheid testen", "Mail opruimen": updateHotKeys()
         case "Volume per app": volumes.on = on; updateHotKeys()
         case "Bakje": on ? bakje.start() : bakje.stop()
         case "Toetsenbord schoonmaken" where !on: schoonmaak.stop()
@@ -2920,6 +2945,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         show(helderheidPanel)
     }
 
+    @objc func showMail() {
+        mail.klaar = { [weak self] in
+            self?.mailPanel.close()
+            NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.mail").first?.activate()
+        }
+        mail.heropen = { [weak self] in self.map { $0.show($0.mailPanel) } }
+        mail.open()
+        show(mailPanel)
+    }
+
     @objc func showVolumes() {
         volumes.open()
         show(volumePanel)
@@ -2962,6 +2997,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add("Helderheid", #selector(showHelderheid), key: "h", mods: [.control, .command])
         add("Volume per app", #selector(showVolumes), key: "v", mods: [.control, .command])
         sep()
+        add("Mail opruimen", #selector(showMail), key: "m", mods: [.control, .command])
         add("Kleuren", #selector(showColors), key: "c", mods: [.control, .command])
         add(speed.running ? "Internetsnelheid testen…" : "Internetsnelheid testen", #selector(testSpeed), key: "i", mods: [.control, .command], als: "Internetsnelheid testen")
         add("Toetsenbord schoonmaken", #selector(cleanKeyboard))
@@ -3195,7 +3231,7 @@ if CommandLine.arguments.contains("--selftest") {
     precondition(mix([1, -1, 0.5, 0.5], inChannels: 2, outChannels: 2, gain: (0, 0)) == [0, 0, 0, 0], "muted is silent")
     for donker in [false, true] {
         func kleur(_ n: String) -> NSColor { donker ? Brand.palet[n]!.donker : Brand.palet[n]!.licht }
-        for (voor, achter) in [("tekst", "vlak"), ("tekst", "kaart"), ("tekstZacht", "vlak"), ("tekstZacht", "kaart"), ("tekst", "knopZacht"),
+        for (voor, achter) in [("tekst", "vlak"), ("tekst", "kaart"), ("tekstZacht", "vlak"), ("tekstZacht", "kaart"), ("tekst", "knopZacht"), ("tekstZacht", "knopZacht"),
                                ("tekst", "knopHover"), ("tekst", "knopPressed"), ("goed", "goedVlak"), ("fout", "foutVlak")] {
             let c = Kleur.contrast(kleur(voor), kleur(achter))
             precondition(c >= 4.5, "\(voor) on \(achter) passes AA in \(donker ? "dark" : "light"), got \(c)")
@@ -3210,6 +3246,8 @@ if CommandLine.arguments.contains("--selftest") {
                  && Instellingen.afstandSamen(["Wakker houden", "Op afstand werken"]) == ["Doorwerken"], "afstand samen")
     let iconen = [Brand.menuBarIcon(), Brand.menuBarIcon(awake: true), Brand.menuBarIcon(awake: true, remote: true)]
     precondition(iconen.allSatisfy(\.isTemplate) && Set(iconen.compactMap(\.tiffRepresentation)).count == 3, "three different template icons")
+    mailSelftest()
+    mailmappenSelftest()
     MainActor.assumeIsolated { bakjeSelftest() }
     print("selftest ok")
     exit(0)

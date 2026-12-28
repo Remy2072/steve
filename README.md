@@ -46,6 +46,20 @@ Een schuifje voor je Mac en elke externe monitor. Steve zet de monitor zelf lage
 
 Elke app die geluid maakt krijgt een eigen schuif en dempknop, met het hoofdvolume erboven. Steve onthoudt het volume per app. De resetknop zet alle apps weer op 100%. Met ⌃⌘V open je het venster vanuit elke app.
 
+### Mail opruimen
+
+![Het venster Mail opruimen met een mail, de voorgestelde map en de andere mappen](docs/mail.png)
+
+Selecteer een mail in Inkomend van Apple Mail en druk op ⌃⌘M. Steve stelt een map voor: hij zoekt de namen van je mappen in het adres van de afzender, het onderwerp en de tekst, en onthoudt per afzender welke map je koos. Druk op Enter of klik erop en de mail staat in die map. Een andere map? Typ een stukje van de naam en druk op Enter. Typ je een naam die nog niet bestaat, dan maakt Steve die map; bestaat hij al, dan zegt Steve dat.
+
+![Het venster met drie geselecteerde mails voor twee mappen en een waarschuwing](docs/mail-meer.png)
+
+Selecteer je meer mails, dan gaan ze samen naar één map. Horen ze bij verschillende mappen, dan doet Steve geen voorstel: hij waarschuwt en je kiest zelf de map.
+
+Met Mailmappen op alfabet zet Steve je mappen in Mail op alfabet zodra je Mail sluit. Een volgorde die je zelf hebt gesleept ben je dan kwijt; wil je dat niet, zet het dan uit in Instellingen.
+
+macOS vraagt de eerste keer of Steve Mail mag bedienen. Voor het verplaatsen zet je Steve aan bij Toegankelijkheid, en voor de mappen op alfabet bij Volledige schijftoegang. Beide staan in Systeeminstellingen > Privacy en beveiliging.
+
 ### Kleuren
 
 ![Het Kleurenvenster met schuifjes en met contrast](docs/kleur.png)

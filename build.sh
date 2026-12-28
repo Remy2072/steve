@@ -1,11 +1,11 @@
 #!/bin/zsh
 set -euo pipefail
 cd "${0:A:h}"
-VERSIE=2.1
+VERSIE=2.2
 APP=build.noindex/Steve.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-swiftc -O -target arm64-apple-macos15.0 main.swift bakje.swift helderheid.swift -o "$APP/Contents/MacOS/Steve"
+swiftc -O -target arm64-apple-macos15.0 main.swift bakje.swift helderheid.swift mail.swift mailmappen.swift -o "$APP/Contents/MacOS/Steve"
 cp colornames.csv colornames-LICENSE "$APP/Contents/Resources/"
 FONT=$(ls ~/Documents/Projecten/Servers/mijn-omelette/static/fonts/SuisseIntl-Regular.woff2 \
   ~/Documents/Projecten/Hugo/omelette-du-fromage/static/fonts/SuisseIntl-Regular.woff2 2>/dev/null | head -1 || true)
@@ -47,7 +47,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   </array>
   <key>LSMinimumSystemVersion</key><string>15.0</string>
   <key>LSUIElement</key><true/>
-  <key>NSAppleEventsUsageDescription</key><string>Steve laat Spotify afspelen als de Muziek-app opent, en vraagt Finder om apps waarvoor je wachtwoord nodig is naar de prullenbak te zetten.</string>
+  <key>NSAppleEventsUsageDescription</key><string>Steve laat Spotify afspelen als de Muziek-app opent, en vraagt Finder om apps waarvoor je wachtwoord nodig is naar de prullenbak te zetten. Met Mail opruimen verplaatst Steve de mail die je selecteert.</string>
   <key>NSAudioCaptureUsageDescription</key><string>Steve regelt het volume per app. Daarvoor leidt Steve het geluid van die apps om en speelt het zachter of gedempt af.</string>
   <key>NSLocationUsageDescription</key><string>Steve gebruikt dit alleen om de naam van je wifinetwerk bij een snelheidstest te tonen.</string>
   <key>NSLocationWhenInUseUsageDescription</key><string>Steve gebruikt dit alleen om de naam van je wifinetwerk bij een snelheidstest te tonen.</string>
