@@ -1215,7 +1215,7 @@ struct UitlegPanel: View {
     static let screenshots = "Screenshots in een bakje"
     static let items: [(String, String, String)] = [
         ("antenna.radiowaves.left.and.right", "Doorwerken", "Houdt je Mac en scherm wakker, ook dichtgeklapt. Op accu stopt het bij 10%. Heb je Tailscale, dan start Steve dat erbij voor een preview op je telefoon."),
-        ("tray", "Bakje", "Leg bestanden even apart en sleep ze er later weer uit. Sleep ze naar de notch of het icoon van Steve, of schud tijdens het slepen. Klik op het stapeltje voor raster of lijst, spatie toont Quick Look. Gesloten bakjes staan onder Recente bakjes in het menu."),
+        ("tray", "Bakje", "Leg bestanden even apart en sleep ze er later weer uit. Sleep ze naar de notch of het icoon van Steve, of schud tijdens het slepen. Klik op het stapeltje voor raster of lijst, spatie toont Quick Look. Met de deelknop stuur je alles meteen door. Gesloten bakjes staan onder Recente bakjes in het menu."),
         ("camera.viewfinder", Self.screenshots, "Elke screenshot komt in een eigen bakje in plaats van op je bureaublad."),
         ("sun.max", "Helderheid", "Een schuifje voor je Mac en elke externe monitor. Steve zet de monitor zelf lager; kan dat niet, dan dimt hij het beeld. Openen met ⌃⌘H."),
         ("slider.horizontal.3", "Volume per app", "Elke app een eigen volume, en het hoofdvolume. Openen met ⌃⌘V."),

@@ -1193,7 +1193,7 @@ final class UploadRing: NSView {
 
 final class ShelfView: NSView {
     static let compactSize = NSSize(width: 198, height: 207)
-    static let expandedWidth: CGFloat = 380
+    static let expandedWidth: CGFloat = 418
     static let listTop: CGFloat = 420
     static let headerHeight: CGFloat = 46
     static let settingsChanged = Notification.Name("BakjeWeergave")
@@ -1251,6 +1251,7 @@ final class ShelfView: NSView {
     private var closeButton: NSButton!
     private var backButton: NSButton!
     private var sortButton: NSButton!
+    private var shareButton: NSButton!
     private var menuButton: NSButton!
 
     override init(frame: NSRect) {
@@ -1265,6 +1266,7 @@ final class ShelfView: NSView {
         closeButton = Bak.roundButton("xmark", "Sluit bakje", self, #selector(closeShelf))
         backButton = Bak.roundButton("chevron.left", "Terug", self, #selector(collapse))
         sortButton = Bak.roundButton("arrow.up.arrow.down", "Sorteer", self, #selector(showSort(_:)))
+        shareButton = Bak.roundButton("square.and.arrow.up", "Deel", self, #selector(share(_:)))
         menuButton = Bak.roundButton("ellipsis", "Meer", self, #selector(showMenu(_:)))
         toggle.select(list: listView)
         toggle.onChange = { [weak self] list in
@@ -1288,7 +1290,7 @@ final class ShelfView: NSView {
             $0.translatesAutoresizingMaskIntoConstraints = false
             addSubview($0)
         }
-        let tools = NSStackView(views: [toggle, sortButton, menuButton])
+        let tools = NSStackView(views: [toggle, sortButton, shareButton, menuButton])
         tools.spacing = 8
         tools.translatesAutoresizingMaskIntoConstraints = false
         [closeButton, backButton, tools, titleStack, grabber, drop].forEach(addSubview)
@@ -1438,6 +1440,7 @@ final class ShelfView: NSView {
         titleStack.isHidden = !expanded
         toggle.isHidden = !expanded
         sortButton.isHidden = !expanded || tiles.count < 2
+        shareButton.isHidden = tiles.isEmpty
         menuButton.isHidden = tiles.isEmpty
     }
 
@@ -1706,6 +1709,13 @@ final class ShelfView: NSView {
 
     @objc func revealAll() { NSWorkspace.shared.activateFileViewerSelecting(tiles.map(\.url)) }
 
+    @objc func share(_ sender: NSButton) {
+        reconcile()
+        guard !tiles.isEmpty else { return NSSound.beep() }
+        NSApp.activate()
+        NSSharingServicePicker(items: previewURLs).show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
+    }
+
     @objc func showMenu(_ sender: NSButton) {
         let menu = NSMenu()
         if !tiles.isEmpty {
@@ -1861,6 +1871,7 @@ final class ShelfController: NSObject, NSWindowDelegate {
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.sharingType = .none
         panel.delegate = self
         let container = NSView()
         panel.contentView = container
